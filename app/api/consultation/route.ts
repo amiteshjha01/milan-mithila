@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { connectMongo } from '@/lib/mongodb'
 import { VipConsultation } from '@/lib/mongodb-models'
-import { fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
-import { rateLimit } from '@/lib/security/rate-limit'
+import { checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +24,8 @@ const reqSchema = z.object({
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return fail(403, 'Cross-site request blocked.')
   try {
-    if (!rateLimit(`consult:${getClientIp(request)}`, 5, 60 * 60_000).allowed) return fail(429, 'Too many requests. Please try again later.')
+    const blocked = await checkRateLimit(`consult:${getClientIp(request)}`, 5, 60 * 60_000)
+    if (blocked) return blocked
     const parsed = reqSchema.safeParse(await readJson(request))
     if (!parsed.success) return fail(400, 'Please provide valid name and contact phone.')
 

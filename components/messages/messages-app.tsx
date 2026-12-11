@@ -6,6 +6,11 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import AuthenticatedShell from '@/components/layout/authenticated-shell'
+
+function normalizeAvatarUrl(url?: unknown): string {
+  if (typeof url !== 'string' || !url.trim()) return '/placeholder-user.jpg'
+  return url.trim() === '/images/placeholder-user.jpg' ? '/placeholder-user.jpg' : url.trim()
+}
 import {
   ArrowLeft, Check, Compass, Flag, Heart, LockKeyhole,
   MoreVertical, Send, ShieldCheck, Sparkles, UserRound,
@@ -49,6 +54,8 @@ export type Conversation = {
   avatar: string
   initials: string
   onlineStatus: string
+  status?: string
+  lastMessageText?: string
   messages: Message[]
 }
 
@@ -86,6 +93,68 @@ export default function MessagesApp() {
     window.setTimeout(() => setToast(null), 3500)
   }
 
+  // Load all authorized conversations and mutual connections for the authenticated member
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    async function loadAllConversations() {
+      try {
+        const res = await fetch('/api/messages')
+        if (!res.ok || cancelled) return
+        const data = await res.json()
+        const serverConvs: Conversation[] = (data.conversations || []).map((c: any) => {
+          const peer = c.peerProfile || {}
+          const profileId = peer.id || c.participants?.[1] || ''
+          const msgs: Message[] = (c.messages || []).map((m: any, idx: number) => ({
+            id: m._id || `db-msg-${idx}`,
+            senderId: m.senderId === user?.id ? 'me' : 'them',
+            text: m.text,
+            time: new Date(m.sentAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            attachment: m.attachment,
+            isChaiInvite: m.isChaiInvite,
+            chaiDetails: m.chaiDetails,
+          }))
+          return {
+            id: c._id || `conv-${profileId}`,
+            profileId,
+            name: peer.name || 'Mithila Milan Member',
+            age: typeof peer.age === 'number' ? peer.age : 0,
+            role: peer.role || 'Verified Member',
+            location: peer.location || 'Mithila',
+            avatar: normalizeAvatarUrl(peer.avatar),
+            initials: peer.initials || 'MM',
+            onlineStatus: c.status === 'BLOCKED' ? 'Blocked' : 'Mutual connection',
+            status: c.status,
+            lastMessageText: c.lastMessageText,
+            messages: msgs,
+          }
+        })
+        if (cancelled) return
+        setConversations((prev) => {
+          const merged = [...serverConvs]
+          for (const existing of prev) {
+            if (!merged.some((m) => m.profileId === existing.profileId)) {
+              merged.push(existing)
+            }
+          }
+          return merged
+        })
+        if (!targetUserParam && serverConvs.length > 0) {
+          setActiveConvId((current) => current || serverConvs[0].id)
+        } else if (targetUserParam) {
+          const matched = serverConvs.find((c) => c.profileId === targetUserParam)
+          if (matched) setActiveConvId(matched.id)
+        }
+      } catch (err) {
+        console.warn('Failed to load conversations list:', err)
+      }
+    }
+    loadAllConversations()
+    return () => {
+      cancelled = true
+    }
+  }, [user, targetUserParam])
+
   // Load conversation dynamically if target user passed in URL
   useEffect(() => {
     if (!targetUserParam) return
@@ -109,7 +178,7 @@ export default function MessagesApp() {
                 age: p.age,
                 role: p.profession || 'Verified Member',
                 location: `${p.city || 'Mithila'} · Native: ${p.nativeDistrict || 'Bihar'}`,
-                avatar: p.photos?.[0] || '/images/placeholder-user.jpg',
+                avatar: normalizeAvatarUrl(p.photos?.[0]?.url || p.photos?.[0] || p.avatar),
                 initials: p.initials || 'MM',
                 onlineStatus: 'Active today',
                 messages: [],
@@ -429,13 +498,15 @@ export default function MessagesApp() {
                       <small style={{ fontSize: '11px', color: '#94A3B8' }}>{lastMsg?.time.split(',')[0]}</small>
                     </div>
                     <p style={{ margin: 0, fontSize: '12px', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {lastMsg?.attachment ? (
+                      {conv.status === 'BLOCKED' ? (
+                        'Conversation blocked'
+                      ) : lastMsg?.attachment ? (
                         <span style={{ color: 'var(--terracotta, #A8331E)', fontWeight: 600 }}>
                           {lastMsg.attachment.type === 'pdf' ? '📄 [Document] ' : lastMsg.attachment.type === 'image' ? '📷 [Photo] ' : '🎥 [Video] '}
                           {lastMsg.attachment.name}
                         </span>
                       ) : (
-                        lastMsg?.text
+                        lastMsg?.text || conv.lastMessageText || 'Mutual connection · Say Pranam'
                       )}
                     </p>
                   </div>

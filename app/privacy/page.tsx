@@ -82,8 +82,8 @@ export default function PrivacyPage() {
             <strong>Grievance Redressal Desk, Mithila Milan</strong>
           </div>
           <div>
-            <span>Direct Email</span>
-            <strong>privacy@mithilamilan.example</strong>
+            <span>Direct Channel</span>
+            <strong>Use the Privacy &amp; Grievance category on the <Link href="/contact">Contact Desk</Link></strong>
           </div>
           <div>
             <span>Statutory Response Window</span>

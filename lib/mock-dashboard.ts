@@ -7,7 +7,7 @@ export const dashboardUser = {
   location: 'Patna · Mithila roots',
   completion: 85,
   verification: 'Verified Member',
-  image: '/images/placeholder-user.jpg',
+  image: '/placeholder-user.jpg',
 }
 
 export const dashboardNav: DashboardNavItem[] = [

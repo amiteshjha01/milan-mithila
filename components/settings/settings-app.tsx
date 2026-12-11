@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import AuthenticatedShell from '@/components/layout/authenticated-shell'
 import {
@@ -17,7 +17,11 @@ export default function SettingsApp() {
   const [photoVisibility, setPhotoVisibility] = useState('members')
   const [emailNotifs, setEmailNotifs] = useState(true)
   const [familyAssistance, setFamilyAssistance] = useState(true)
+  const [loadingSettings, setLoadingSettings] = useState(false)
+  const [settingsError, setSettingsError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
   const showToast = (msg: string) => {
@@ -25,47 +29,72 @@ export default function SettingsApp() {
     window.setTimeout(() => setToast(null), 3500)
   }
 
-  // Load saved preferences from MongoDB Atlas
-  useState(() => {
-    if (!user) return
-    async function fetchSettings() {
-      try {
-        const res = await fetch(`/api/settings?userId=${user?.id}`)
-        if (res.ok) {
-          const json = await res.json()
-          if (json.settings) {
-            if (json.settings.visibility) setVisibility(json.settings.visibility.toLowerCase())
-            if (json.settings.culturalVisibility) setCulturalVisibility(json.settings.culturalVisibility.toLowerCase())
-            if (json.settings.photoVisibility) setPhotoVisibility(json.settings.photoVisibility.toLowerCase())
-          }
-        }
-      } catch (e) {
-        console.warn('Settings fetch warning:', e)
-      }
+  // Load saved preferences whenever authenticated user becomes available
+  useEffect(() => {
+    if (!user?.id) {
+      setLoadingSettings(false)
+      return
     }
-    fetchSettings()
-  })
+    let cancelled = false
+    setLoadingSettings(true)
+    setSettingsError('')
+
+    fetch('/api/settings', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Unable to load settings')
+        return res.json()
+      })
+      .then((json) => {
+        if (cancelled) return
+        const s = json?.settings
+        if (s) {
+          if (typeof s.visibility === 'string') setVisibility(s.visibility.toLowerCase())
+          if (typeof s.culturalVisibility === 'string') setCulturalVisibility(s.culturalVisibility.toLowerCase())
+          if (typeof s.photoVisibility === 'string') setPhotoVisibility(s.photoVisibility.toLowerCase())
+          if (typeof s.emailNotifs === 'boolean') setEmailNotifs(s.emailNotifs)
+          if (typeof s.familyAssistance === 'boolean') setFamilyAssistance(s.familyAssistance)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSettingsError('Could not load saved preferences. Please refresh and try again.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSettings(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id])
 
   const handleSave = async () => {
+    if (!user?.id || saving) return
+    setSaving(true)
+    setSaved(false)
+    setSettingsError('')
     try {
-      if (user?.id) {
-        await fetch('/api/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: user.id,
-            visibility,
-            culturalVisibility,
-            photoVisibility,
-            emailNotifs,
-            familyAssistance,
-          }),
-        })
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          visibility,
+          culturalVisibility,
+          photoVisibility,
+          emailNotifs,
+          familyAssistance,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok) {
+        setSettingsError(data.error || 'Failed to save settings. Please try again.')
+        return
       }
       setSaved(true)
-      showToast('✓ Privacy and account preferences saved to MongoDB Atlas database.')
+      showToast('✓ Privacy and account preferences saved.')
     } catch {
-      showToast('Failed to save settings. Please try again.')
+      setSettingsError('Network error while saving settings. Please try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -99,6 +128,12 @@ export default function SettingsApp() {
           <p style={{ color: 'rgba(32,50,44,0.65)', fontSize: '15px', maxWidth: '600px', margin: 0, lineHeight: 1.6 }}>
             You hold total authority over your identity. Adjust privacy controls, notifications, and exercise your DPDP Act 2023 rights.
           </p>
+          {loadingSettings && (
+            <p role="status" style={{ fontSize: '13px', color: '#163B30', margin: '10px 0 0' }}>Loading saved preferences…</p>
+          )}
+          {settingsError && (
+            <p role="alert" style={{ fontSize: '13px', color: '#b3261e', margin: '10px 0 0' }}>{settingsError}</p>
+          )}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
@@ -123,7 +158,7 @@ export default function SettingsApp() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {[
                 { id: 'community', title: 'Community directory (Recommended)', desc: 'Verified members can find your profile in Discover and express interest.' },
-                { id: 'connections', title: 'Connections only', desc: 'Only members you specifically initiate contact with can view your profile.' },
+                { id: 'connections', title: 'Connections & Parda mode (Incognito)', desc: 'Hidden from Discover. Only accepted connections and members you send an interest to can view your basic profile.' },
                 { id: 'paused', title: 'Pause profile (Take a break)', desc: 'Temporarily hidden from search. Existing conversations remain open.' },
               ].map((opt) => (
                 <label
@@ -222,15 +257,21 @@ export default function SettingsApp() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={emailNotifs}
                   onChange={(e) => setEmailNotifs(e.target.checked)}
+                  style={{ marginTop: '3px' }}
                 />
-                <span style={{ fontSize: '13px', color: 'var(--foreground)' }}>
-                  Receive email alerts for new mutual interests and private messages
-                </span>
+                <div>
+                  <span style={{ fontSize: '13px', color: 'var(--foreground)', display: 'block' }}>
+                    Receive email alerts for new mutual interests and private messages
+                  </span>
+                  <small style={{ fontSize: '12px', color: 'rgba(32,50,44,0.65)', display: 'block', marginTop: '4px' }}>
+                    Email notification delivery is not currently active. Your preference will be retained for when this service becomes available.
+                  </small>
+                </div>
               </label>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
@@ -251,9 +292,10 @@ export default function SettingsApp() {
               type="button"
               className="button button-primary"
               onClick={handleSave}
-              style={{ padding: '12px 28px' }}
+              disabled={saving || loadingSettings || !user?.id}
+              style={{ padding: '12px 28px', opacity: saving || loadingSettings ? 0.65 : 1 }}
             >
-              <Save size={16} /> Save Settings
+              <Save size={16} /> {saving ? 'Saving…' : 'Save Settings'}
             </button>
             {saved && (
               <span style={{ fontSize: '13px', color: 'var(--terracotta)', fontWeight: 600 }}>
@@ -285,11 +327,7 @@ export default function SettingsApp() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm('Are you sure you want to delete your profile? This permanently clears your data.')) {
-                    showToast('Profile deletion request received. Confirmation link sent to your email.')
-                  }
-                }}
+                onClick={() => setShowDeleteDialog(true)}
                 style={{
                   background: 'transparent',
                   border: '1px solid #d9534f',
@@ -307,6 +345,45 @@ export default function SettingsApp() {
                 <Trash2 size={14} /> Request Permanent Profile Purge
               </button>
             </div>
+
+            {showDeleteDialog && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-dialog-title"
+                style={{
+                  marginTop: '18px',
+                  padding: '20px',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(217, 83, 79, 0.35)',
+                  background: '#FFF8F6',
+                }}
+              >
+                <h4 id="delete-dialog-title" style={{ margin: '0 0 8px', fontSize: '16px', color: '#8C2D19' }}>
+                  Permanent Account &amp; Profile Deletion
+                </h4>
+                <p style={{ margin: '0 0 14px', fontSize: '13px', lineHeight: 1.6, color: '#2D3748' }}>
+                  Permanent deletion requests are currently handled manually through our Privacy &amp; Grievance Desk to prevent accidental data loss. Please submit a request using the <strong>Privacy &amp; Grievance (DPDP)</strong> category on our Contact page.
+                </p>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <Link
+                    href="/contact"
+                    className="button button-primary"
+                    style={{ fontSize: '13px', padding: '9px 16px', textDecoration: 'none' }}
+                  >
+                    Go to Contact &amp; Privacy Desk
+                  </Link>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => setShowDeleteDialog(false)}
+                    style={{ fontSize: '13px', padding: '9px 16px' }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </main>

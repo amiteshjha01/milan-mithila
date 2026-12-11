@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { MithilaProfile, MongoShortlist, MongoInterest } from '@/lib/mongodb-models'
 import { authenticate, escapeRegex, serverError } from '@/lib/security/guard'
 import {
-  canViewProfile, getConnectionCodes, getInactiveUserIds, getViewer, normalizeLevel,
+  canViewProfile, fieldAccess, getConnectionCodes, getInactiveUserIds, getViewer, normalizeLevel,
   relationTo, serializeProfileCard,
 } from '@/lib/security/privacy'
+import { buildCompatibilityBrief } from '@/lib/compatibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
     ]
 
     // Gender rule derived from the viewer's own stored profile, never from client input.
-    const me: any = await MithilaProfile.findOne({ userId: viewer.userId }, 'gender').lean()
+    const me: any = await MithilaProfile.findOne({ userId: viewer.userId }).lean()
     const g = String(me?.gender || '').toLowerCase()
     if (g === 'man') and.push({ gender: 'Woman' })
     else if (g === 'woman') and.push({ gender: 'Man' })
@@ -76,7 +77,10 @@ export async function GET(request: Request) {
       // belt and braces: a CONNECTIONS-only cultural value must not satisfy gotra filters either
       .filter(({ p }) => !query.gotra || normalizeLevel(p.culturalVisibility ?? 'MEMBERS') === 'MEMBERS')
       .slice(0, 50)
-      .map(({ p, relation }) => serializeProfileCard(p, relation, { shortlisted: shortlisted.has(p.profileCode), interested: interested.has(p.profileCode) }))
+      .map(({ p, relation }) => ({
+        ...serializeProfileCard(p, relation, { shortlisted: shortlisted.has(p.profileCode), interested: interested.has(p.profileCode) }),
+        matchBrief: buildCompatibilityBrief(me, p, fieldAccess(p, relation)),
+      }))
 
     const res = NextResponse.json({ profiles, count: profiles.length, source: 'mongodb' })
     res.headers.set('Cache-Control', 'private, no-store')

@@ -114,6 +114,19 @@ function ProfileCard({ profile, onQuickView, onInterest, onShortlist }: { profil
 
         <p className="dm-card-intro">{profile.introduction}</p>
 
+        {Array.isArray((profile as any).matchBrief) && (profile as any).matchBrief.length > 0 && (
+          <div style={{ margin: '10px 0 12px', padding: '10px 12px', background: 'rgba(22, 59, 48, 0.04)', borderRadius: 10, border: '1px solid rgba(22, 59, 48, 0.1)' }}>
+            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#163B30', marginBottom: 4 }}>
+              Why you match
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, lineHeight: 1.5, color: '#2D3748' }}>
+              {(profile as any).matchBrief.slice(0, 3).map((reason: string, idx: number) => (
+                <li key={idx}>{reason}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="dm-card-footer">
           <span className="dm-completion">
             <span style={{ width: `${profile.profileCompletion}%` }} />
@@ -239,14 +252,14 @@ function QuickView({ profile, onClose, onInterest, onShortlist }: { profile: Dis
 
 function LoadingCard() { return <div className="dm-loading-card"><div className="dm-skeleton dm-skeleton-photo" /><div className="dm-skeleton-body"><span className="dm-skeleton dm-skeleton-line wide" /><span className="dm-skeleton dm-skeleton-line" /><span className="dm-skeleton dm-skeleton-line short" /><span className="dm-skeleton dm-skeleton-line footer" /></div></div> }
 
-const isMan = (g?: string) => {
-  const s = (g || '').toLowerCase()
-  return s.includes('man') || s.includes('male') || s === 'groom'
+const isWoman = (g?: string) => {
+  const s = (g || '').trim().toLowerCase()
+  return s === 'woman' || s === 'female' || s === 'bride'
 }
 
-const isWoman = (g?: string) => {
-  const s = (g || '').toLowerCase()
-  return s.includes('woman') || s.includes('female') || s === 'bride'
+const isMan = (g?: string) => {
+  const s = (g || '').trim().toLowerCase()
+  return s === 'man' || s === 'male' || s === 'groom'
 }
 
 export default function DiscoverApp() {
@@ -292,8 +305,8 @@ export default function DiscoverApp() {
   // Guest -> Controlled toggle, never shows both simultaneously
   const activeTargetGender: 'Woman' | 'Man' = useMemo(() => {
     if (userGender) {
-      if (isMan(userGender)) return 'Woman'
       if (isWoman(userGender)) return 'Man'
+      if (isMan(userGender)) return 'Woman'
     }
     return guestSeeking
   }, [userGender, guestSeeking])
@@ -556,7 +569,6 @@ export default function DiscoverApp() {
                     <option value="newest">Newest profiles</option>
                     <option value="age">Age</option>
                   </select>
-                  <ChevronDown />
                 </label>
                 <button className={`dm-save-search ${savedSearch ? 'is-saved' : ''}`} onClick={() => setSavedSearch(!savedSearch)}>
                   {savedSearch ? <><Check /> Saved</> : <><Bookmark /> Save search</>}

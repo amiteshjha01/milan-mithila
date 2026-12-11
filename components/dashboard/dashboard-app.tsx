@@ -99,7 +99,7 @@ function ProfileCard({ profile, onShortlist, isShortlisted }: { profile: any; on
               <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(32,50,44,0.7) 0%, transparent 55%)' }} />
             </>
           ) : (
-            <div style={{ height: '100%', minHeight: '210px', display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg, #1B4D3E 0%, #0B241D 100%)', color: '#FAF8F5', fontWeight: 700, fontSize: '36px' }}>
+            <div style={{ width: '100%', height: '100%', minHeight: '210px', display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg, #1B4D3E 0%, #0B241D 100%)', color: '#FAF8F5', fontWeight: 700, fontSize: '36px', letterSpacing: '0.04em' }}>
               {initials}
             </div>
           )}

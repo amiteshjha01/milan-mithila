@@ -44,6 +44,7 @@ export function SiteHeader() {
         }}
       >
         <div
+          className="site-header-inner"
           style={{
             maxWidth: '1440px',
             margin: '0 auto',
@@ -51,7 +52,7 @@ export function SiteHeader() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '24px',
+            gap: 'clamp(8px, 2vw, 24px)',
             minHeight: '68px',
           }}
         >
@@ -87,11 +88,12 @@ export function SiteHeader() {
           </nav>
 
           {/* Right Action: ONLY Login or User Account / Logout */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative', flexShrink: 0 }}>
+          <div className="site-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative', flexShrink: 0 }}>
           {user ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Link
                 href="/dashboard"
+                className="site-header-dashboard"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -114,6 +116,7 @@ export function SiteHeader() {
               <div style={{ position: 'relative' }}>
                 <button
                   type="button"
+                  className="site-header-user-pill"
                   onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                   style={{
                     display: 'inline-flex',
@@ -135,7 +138,7 @@ export function SiteHeader() {
                   <div style={{ position: 'relative', width: '28px', height: '28px', borderRadius: '50%', overflow: 'hidden' }}>
                     <Image src={user.avatar} alt={user.name} fill style={{ objectFit: 'cover' }} sizes="28px" />
                   </div>
-                  <span>{user.name.split(' ')[0]}</span>
+                  <span style={{ maxWidth: '88px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.name.split(' ')[0]}</span>
                   <ShieldCheck size={14} color="#166534" />
                 </button>
 
@@ -281,6 +284,8 @@ export function SiteHeader() {
 
               <button
                 type="button"
+                className="site-header-logout"
+                aria-label="Log out of account"
                 onClick={() => logout()}
                 style={{
                   display: 'inline-flex',
@@ -324,6 +329,7 @@ export function SiteHeader() {
           ) : (
             <button
               type="button"
+              className="site-header-login"
               onClick={openAuthModal}
               style={{
                 display: 'inline-flex',
@@ -356,7 +362,9 @@ export function SiteHeader() {
               background: 'transparent',
               border: '1px solid rgba(32,50,44,0.3)',
               borderRadius: '999px',
-              padding: '8px 14px',
+              padding: '8px 12px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               cursor: 'pointer',
               font: 'inherit',
               fontSize: '13px',

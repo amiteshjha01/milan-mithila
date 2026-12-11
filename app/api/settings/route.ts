@@ -29,8 +29,8 @@ export async function GET(request: Request) {
         visibility: profile?.visibility === 'CONNECTIONS_ONLY' ? 'CONNECTIONS' : profile?.visibility || 'COMMUNITY',
         culturalVisibility: profile?.culturalVisibility || 'MEMBERS',
         photoVisibility: profile?.photoVisibility || 'MEMBERS',
-        emailNotifs: true,
-        familyAssistance: true,
+        emailNotifs: profile?.emailNotifs ?? true,
+        familyAssistance: profile?.familyAssistance ?? true,
       },
     })
     res.headers.set('Cache-Control', 'no-store')
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return fail(400, 'Invalid settings payload.')
     const d = parsed.data
 
-    const update: Record<string, string> = {}
+    const update: Record<string, string | boolean> = {}
     const apply = (key: string, raw: string | undefined, map: Record<string, string>) => {
       if (raw === undefined) return true
       const v = map[raw.toUpperCase()]
@@ -59,6 +59,8 @@ export async function POST(request: Request) {
     if (!apply('visibility', d.visibility, VIS) || !apply('culturalVisibility', d.culturalVisibility, CULT) || !apply('photoVisibility', d.photoVisibility, PHOTO)) {
       return fail(400, 'Invalid visibility value.')
     }
+    if (d.emailNotifs !== undefined) update.emailNotifs = d.emailNotifs
+    if (d.familyAssistance !== undefined) update.familyAssistance = d.familyAssistance
 
     const updated = await MongoProfile.findOneAndUpdate({ userId: result.auth.user.id }, { $set: update }, { returnDocument: 'after', runValidators: true }).lean()
     if (!updated) return fail(404, 'Profile not found.')

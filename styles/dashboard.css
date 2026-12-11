@@ -1128,7 +1128,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .mm-sidebar {
     width: 280px;
     transform: translateX(-100%);

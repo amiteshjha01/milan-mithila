@@ -15,6 +15,9 @@ const userSchema = new Schema(
     // SHA-256 hash of the single-use reset token (the raw token is only ever emailed, never stored)
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
+    // SHA-256 hash of the single-use email verification token
+    emailVerificationToken: { type: String, select: false },
+    emailVerificationExpires: { type: Date, select: false },
     mustResetPassword: { type: Boolean, default: false },
     passwordChangedAt: { type: Date },
     failedLoginCount: { type: Number, default: 0 },
@@ -91,6 +94,24 @@ const profileSchema = new Schema(
     kuldevi: { type: String, default: 'Prefer not to disclose' },
     panjiAvailability: { type: String, enum: ['known', 'not-known', 'not-applicable', 'private'], default: 'not-known' },
     lineageNotes: { type: String },
+    maithiliFluency: {
+      type: String,
+      enum: ['Native / Fluent', 'Conversational', 'Understanding', 'Learning', 'Prefer not to disclose'],
+    },
+    ancestralRegion: { type: String, trim: true, maxlength: 80 },
+    culturalInterests: { type: [String], default: [] },
+    familyCustoms: { type: String, trim: true, maxlength: 300 },
+
+    // Values & Life-Stage Alignment Check-In (optional, private by default)
+    valuesAlignment: {
+      relocation: { type: String, enum: ['Open to relocating', 'Prefer current city', 'Open to abroad', 'Flexible / discuss'] },
+      livingArrangement: { type: String, enum: ['Nuclear setup', 'With parents', 'Near parents', 'Flexible / discuss'] },
+      careerPriority: { type: String, enum: ['Both careers equal', 'Flexible / adaptable', 'Location-anchored', 'Prefer to discuss'] },
+      financialApproach: { type: String, enum: ['Shared joint planning', 'Independent + shared pool', 'Traditional', 'Prefer to discuss'] },
+      eldercare: { type: String, enum: ['Active shared responsibility', 'Supportive from afar', 'Flexible / discuss'] },
+      familyPlanning: { type: String, enum: ['Open to children', 'Prefer no children', 'Undecided / discuss', 'Prefer not to say'] },
+    },
+    valuesVisibility: { type: String, enum: ['PRIVATE', 'CONNECTIONS', 'MEMBERS'], default: 'PRIVATE' },
 
     // Photos & Media
     photos: [
@@ -128,6 +149,8 @@ const profileSchema = new Schema(
     culturalVisibility: { type: String, enum: ['MEMBERS', 'CONNECTIONS', 'PRIVATE'], default: 'MEMBERS' },
     photoVisibility: { type: String, enum: ['MEMBERS', 'CONNECTIONS'], default: 'MEMBERS' },
     familyVisibility: { type: String, enum: ['MEMBERS', 'CONNECTIONS', 'PRIVATE'], default: 'MEMBERS' },
+    emailNotifs: { type: Boolean, default: true },
+    familyAssistance: { type: Boolean, default: true },
 
     profileCompletion: { type: Number, default: 80, min: 0, max: 100 },
   },
@@ -237,6 +260,60 @@ const grievanceSchema = new Schema(
   { collection: 'grievances', timestamps: true }
 )
 
+// 7. Consent-Gated Biodata & Elder Share Links (hashed 256-bit tokens)
+const shareLinkSchema = new Schema(
+  {
+    tokenHash: { type: String, required: true, unique: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'MithilaUser', required: true, index: true },
+    profileCode: { type: String, required: true, index: true },
+    label: { type: String, trim: true, maxlength: 80 },
+    scope: { type: String, enum: ['CARD_ONLY', 'WITH_FAMILY', 'WITH_CULTURAL'], default: 'CARD_ONLY' },
+    expiresAt: { type: Date, required: true },
+    revokedAt: { type: Date },
+    viewCount: { type: Number, default: 0 },
+    lastViewedAt: { type: Date },
+  },
+  { collection: 'share_links', timestamps: true }
+)
+// Eventual cleanup only; authorization always checks expiresAt and revokedAt explicitly.
+shareLinkSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+
+// 8. Contact Submissions (persisted in MongoDB, managed in Admin console)
+const contactSubmissionSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254, index: true },
+    category: {
+      type: String,
+      enum: ['GENERAL', 'SUPPORT', 'PRIVACY_GRIEVANCE', 'TRUST_SAFETY', 'PARTNERSHIP'],
+      default: 'GENERAL',
+      index: true,
+    },
+    subject: { type: String, required: true, trim: true, maxlength: 160 },
+    message: { type: String, required: true, trim: true, maxlength: 3000 },
+    status: {
+      type: String,
+      enum: ['NEW', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'],
+      default: 'NEW',
+      index: true,
+    },
+    adminNotes: { type: String, trim: true, maxlength: 1000 },
+    resolvedAt: { type: Date },
+  },
+  { collection: 'contact_submissions', timestamps: true }
+)
+
+// 9. Distributed Rate Limiter (keyHash is SHA-256; raw IP/email never stored)
+const rateLimitSchema = new Schema(
+  {
+    keyHash: { type: String, required: true, unique: true, index: true },
+    count: { type: Number, required: true, default: 0 },
+    resetAt: { type: Date, required: true },
+  },
+  { collection: 'rate_limits' }
+)
+rateLimitSchema.index({ resetAt: 1 }, { expireAfterSeconds: 0 })
+
 export const MongoUser: Model<any> = models.MithilaUser || model('MithilaUser', userSchema)
 export const MongoProfile: Model<any> = models.MithilaProfile || model('MithilaProfile', profileSchema)
 export const MongoInterest: Model<any> = models.MithilaInterest || model('MithilaInterest', interestSchema)
@@ -246,6 +323,10 @@ export const MongoShortlist: Model<any> = models.MithilaShortlist || model('Mith
 export const MongoSession: Model<any> = models.MithilaSession || model('MithilaSession', sessionSchema)
 export const VipConsultation: Model<any> = models.VipConsultation || model('VipConsultation', consultationSchema)
 export const MongoGrievance: Model<any> = models.MithilaGrievance || model('MithilaGrievance', grievanceSchema)
+export const MongoShareLink: Model<any> = models.MithilaShareLink || model('MithilaShareLink', shareLinkSchema)
+export const MongoContactSubmission: Model<any> =
+  models.MithilaContactSubmission || model('MithilaContactSubmission', contactSubmissionSchema)
+export const MongoRateLimit: Model<any> = models.MithilaRateLimit || model('MithilaRateLimit', rateLimitSchema)
 
 // Aliases for convenience
 export const MithilaProfile = MongoProfile

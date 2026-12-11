@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { SiteHeader, SiteFooter } from '@/components/site-shell'
 import {
   Eye, EyeOff, ShieldCheck, Check, LogIn, ArrowRight, Sparkles, Mail,
@@ -14,6 +14,7 @@ import { GoogleAuthModal } from '@/components/auth/google-auth-modal'
 
 export default function LoginPage() {
   const router = useRouter()
+  const pathname = usePathname()
   const { user, login, mounted } = useAuth()
 
   React.useEffect(() => {
@@ -22,7 +23,7 @@ export default function LoginPage() {
     }
   }, [mounted, user, router])
 
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login')
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(pathname === '/signup' ? 'signup' : 'login')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -40,8 +41,8 @@ export default function LoginPage() {
     role: 'SEEKER',
     gender: 'Woman',
     currentCity: 'Patna',
-    nativeDistrict: 'Madhubani',
-    gotra: 'Kashyapa (कश्यप)',
+    nativeDistrict: '',
+    gotra: '',
     profession: 'Software Engineer',
   })
 
@@ -486,11 +487,12 @@ export default function LoginPage() {
             {mode === 'login' && (
               <form onSubmit={handleEmailLogin} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 650, color: '#20322C', marginBottom: '6px' }}>
+                  <label htmlFor="login-email" style={{ display: 'block', fontSize: '12px', fontWeight: 650, color: '#20322C', marginBottom: '6px' }}>
                     Email Address
                   </label>
                   <div style={{ position: 'relative' }}>
                     <input
+                      id="login-email"
                       type="email"
                       required
                       placeholder="e.g. amitesh@mithilamilan.com"
@@ -516,7 +518,7 @@ export default function LoginPage() {
 
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 650, color: '#20322C' }}>Password</label>
+                    <label htmlFor="login-password" style={{ fontSize: '12px', fontWeight: 650, color: '#20322C' }}>Password</label>
                     <button
                       type="button"
                       onClick={() => { setMode('forgot'); setErrorMsg(''); setSuccessMsg('') }}
@@ -527,6 +529,7 @@ export default function LoginPage() {
                   </div>
                   <div style={{ position: 'relative' }}>
                     <input
+                      id="login-password"
                       type={showPassword ? 'text' : 'password'}
                       required
                       placeholder="Enter your password"

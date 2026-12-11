@@ -41,6 +41,12 @@ export type ProfileDetail = DiscoverProfile & {
   lineageInformation?: string
   panjiAvailability: string
   kuldevi?: string
+  maithiliFluency?: string
+  ancestralRegion?: string
+  culturalInterests?: string[]
+  familyCustoms?: string
+  valuesAlignment?: Record<string, string>
+  matchBrief?: string[]
   familyCompanion?: FamilyCompanionData
   gunaMilan?: GunaMilanData
 }

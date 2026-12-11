@@ -1,7 +1,8 @@
 import { randomInt } from 'node:crypto'
 import { MongoProfile, MongoUser } from '@/lib/mongodb-models'
+import { normalizeAvatarUrl } from '@/lib/security/privacy'
 
-export const PLACEHOLDER_AVATAR = '/images/placeholder-user.jpg'
+export const PLACEHOLDER_AVATAR = '/placeholder-user.jpg'
 
 /** The ONLY shape in which a user is ever sent to a browser. No hashes, tokens or internal flags. */
 export function publicUser(user: any, profile?: any) {
@@ -11,7 +12,7 @@ export function publicUser(user: any, profile?: any) {
     name: profile?.displayName || user.name,
     email: user.email,
     role: user.role,
-    avatar: primary?.url || PLACEHOLDER_AVATAR,
+    avatar: normalizeAvatarUrl(primary?.url),
     isVerified: Boolean(user.isVerified),
     gender: profile?.gender,
   }
@@ -78,13 +79,11 @@ export async function createMember(d: NewMember) {
     profession: d.profession || 'Professional',
     workingSector: 'Private sector',
     community: 'Maithil community',
-    gotra: d.gotra || 'Kashyapa',
-    mool: 'Sakri',
-    ancestralVillage: nativeDistrict,
+    ...(d.gotra?.trim() ? { gotra: d.gotra.trim() } : {}),
     verified: false,
     verificationLabel: d.emailVerified ? 'Email verified' : 'Email not verified',
     emailVerified: Boolean(d.emailVerified),
-    photos: [{ url: PLACEHOLDER_AVATAR, alt: d.name, isPrimary: true, visibility: 'MEMBERS_ONLY' }],
+    photos: [],
   })
   return { user, profile }
 }

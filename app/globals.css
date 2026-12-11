@@ -114,10 +114,22 @@ h1 em, h2 em { color: var(--terracotta); font-style: italic; font-weight: 400; }
 }
 
 @media (max-width: 640px) {
+  .site-header { padding: 10px 12px !important; }
+  .site-header-inner { gap: 8px !important; min-height: 54px !important; }
+  .site-header-actions { gap: 6px !important; }
+  .site-header-dashboard { display: none !important; }
+  .site-header-user-pill { padding: 4px 7px 4px 4px !important; gap: 4px !important; font-size: 11px !important; }
+  .site-header-user-pill span { max-width: 48px !important; }
+  .site-header-user-pill svg { display: none !important; }
+  .site-header-logout { padding: 5px 7px !important; }
+  .site-header-logout span { display: none; }
+  .site-header-login { padding: 7px 14px !important; font-size: 12px !important; }
+  .mobile-menu-toggle { padding: 5px 9px !important; font-size: 11px !important; }
   .hero-shell { padding: 18px 20px 0; }
   .desktop-nav { display: none; }
   .header-cta { padding: 9px 12px; font-size: 11px; }
-  .brand { font-size: 18px; }
+  .brand { font-size: 15px !important; gap: 6px !important; }
+  .brand-mark { width: 28px !important; height: 28px !important; font-size: 10px !important; }
   .hero-grid { padding-top: 74px; gap: 50px; }
   .hero-copy h1 { font-size: clamp(55px, 16vw, 78px); }
   .hero-intro { font-size: 15px; }

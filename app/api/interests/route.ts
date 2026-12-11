@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { MongoInterest, MongoConversation, MongoProfile, MongoUser } from '@/lib/mongodb-models'
-import { authenticate, fail, readJson, serverError, OBJECT_ID_RE } from '@/lib/security/guard'
+import { authenticate, checkRateLimit, fail, readJson, serverError, OBJECT_ID_RE } from '@/lib/security/guard'
 import { canViewProfile, getConnectionCodes, getViewer, relationTo } from '@/lib/security/privacy'
-import { rateLimit } from '@/lib/security/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,7 +47,8 @@ export async function POST(request: Request) {
   try {
     const result = await authenticate(request)
     if (!result.ok) return result.response
-    if (!rateLimit(`interest:${result.auth.user.id}`, 60, 60 * 60_000).allowed) return fail(429, 'Too many actions. Please try again later.')
+    const blocked = await checkRateLimit(`interest:${result.auth.user.id}`, 60, 60 * 60_000, 'Too many actions. Please try again later.')
+    if (blocked) return blocked
 
     const parsed = interestSchema.safeParse(await readJson(request))
     if (!parsed.success) return fail(400, 'Invalid input.')

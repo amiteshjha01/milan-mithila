@@ -2,14 +2,16 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ChangeEvent, useMemo, useState, useEffect } from 'react'
 import { Check, ChevronDown, Eye, FileText, Heart, ImagePlus, LockKeyhole, MoreHorizontal, Pencil, Plus, Save, ShieldCheck, Sparkles, Upload, X, LogIn, LogOut, Loader2 } from 'lucide-react'
 import { type Disclosure, type PreferenceMode, type ProfileForm } from '@/lib/mock-profile'
 import { MobileBottomNav } from '@/components/site-shell'
 import { useAuth } from '@/lib/auth-context'
 import AuthenticatedShell from '@/components/layout/authenticated-shell'
+import { ShareLinksPanel } from '@/components/share/share-links-panel'
 
-type Section = 'overview' | 'personal' | 'career' | 'family' | 'cultural' | 'photos' | 'preferences' | 'preview'
+type Section = 'overview' | 'personal' | 'career' | 'family' | 'cultural' | 'values' | 'photos' | 'preferences' | 'preview'
 
 const sections: { id: Section; label: string; eyebrow: string }[] = [
   { id: 'overview', label: 'Overview', eyebrow: 'Your story' },
@@ -17,6 +19,7 @@ const sections: { id: Section; label: string; eyebrow: string }[] = [
   { id: 'career', label: 'Education & career', eyebrow: 'Your direction' },
   { id: 'family', label: 'Family background', eyebrow: 'Where you come from' },
   { id: 'cultural', label: 'Cultural information', eyebrow: 'Your Mithila roots' },
+  { id: 'values', label: 'Values & life-stage', eyebrow: 'Shared outlook' },
   { id: 'photos', label: 'Photos & gallery', eyebrow: 'Let them see you' },
   { id: 'preferences', label: 'Partner preferences', eyebrow: 'What matters to you' },
   { id: 'preview', label: 'Profile preview', eyebrow: 'As others see it' },
@@ -89,16 +92,112 @@ function CareerSection({ form, update }: { form: ProfileForm; update: (name: key
 }
 
 function FamilySection({ form, update }: { form: ProfileForm; update: (name: keyof ProfileForm, value: string) => void }) {
-  return <FormSection eyebrow="Where you come from" title="Family background" description="Give a gentle sense of the people and values that have shaped you."><Field label="Father's occupation" name="fatherOccupation" value={form.fatherOccupation} onChange={update} optional /><Field label="Mother's occupation" name="motherOccupation" value={form.motherOccupation} onChange={update} optional /><Field label="Siblings" name="siblings" value={form.siblings} onChange={update} optional /><SelectField label="Family type" name="familyType" value={form.familyType} options={['Nuclear', 'Joint', 'Extended', 'Prefer not to disclose']} onChange={update} /><Field label="Family values" name="familyValues" value={form.familyValues} onChange={update} /><Field label="Native village" name="familyVillage" value={form.familyVillage} onChange={update} optional /><TextareaField label="Family background" name="familyDescription" value={form.familyDescription} onChange={update} optional help="This can be as simple as one sentence about what matters at home." /><div className="pm-field pm-field-wide"><PrivacyControl value={form.familyVisibility} onChange={(value) => update('familyVisibility', value)} /></div></FormSection>
+  return <FormSection eyebrow="Where you come from" title="Family background" description="Give a gentle sense of the people and values that have shaped you."><Field label="Father's occupation" name="fatherOccupation" value={form.fatherOccupation} onChange={update} optional /><Field label="Mother's occupation" name="motherOccupation" value={form.motherOccupation} onChange={update} optional /><Field label="Siblings" name="siblings" value={form.siblings} onChange={update} optional /><SelectField label="Family type" name="familyType" value={form.familyType} options={['Nuclear', 'Joint', 'Extended', 'Prefer not to disclose']} onChange={update} /><Field label="Family values" name="familyValues" value={form.familyValues} onChange={update} /><Field label="Native village" name="familyVillage" value={form.familyVillage} onChange={update} optional /><TextareaField label="Family background" name="familyDescription" value={form.familyDescription} onChange={update} optional help="This can be as simple as one sentence about what matters at home." /><Field label="Household customs & traditions" name="familyCustoms" value={form.familyCustoms} onChange={update} optional /><div className="pm-field pm-field-wide"><PrivacyControl value={form.familyVisibility} onChange={(value) => update('familyVisibility', value)} /></div></FormSection>
 }
 
 function DisclosureField({ label, name, value, update, help }: { label: string; name: keyof ProfileForm; value: string; update: (name: keyof ProfileForm, value: string) => void; help: string }) {
-  return <label className="pm-cultural-field"><span><strong>{label}</strong><small>{help}</small></span><input name={name} value={value} placeholder="Enter in your own words" onChange={(event) => update(name, event.target.value)} /><span className="pm-field-note">You can choose Not known, Not applicable, or Prefer not to disclose.</span></label>
+  return <label className="pm-cultural-field"><span><strong>{label}</strong><small>{help}</small></span><input name={name} value={value} placeholder="Optional — enter only if you wish to share" onChange={(event) => update(name, event.target.value)} /><span className="pm-field-note">Leave blank or enter Prefer not to disclose.</span></label>
 }
 
-function CulturalSection({ form, update }: { form: ProfileForm; update: (name: keyof ProfileForm, value: string) => void }) {
+const CULTURAL_INTEREST_OPTIONS = [
+  'Madhubani Art',
+  'Maithili Literature',
+  'Vidyapati Sangeet',
+  'Chhath & Sama-Chakeva',
+  'Traditional Maithil Cuisine',
+  'Saurath Heritage',
+]
+
+function CulturalSection({
+  form,
+  update,
+  toggleInterest,
+}: {
+  form: ProfileForm
+  update: (name: keyof ProfileForm, value: any) => void
+  toggleInterest: (tag: string) => void
+}) {
   const disclosureOptions = ['known', 'not-known', 'not-applicable', 'private']
-  return <FormSection eyebrow="Your Mithila roots" title="Cultural information" description="These details are personal and authentic to your heritage."><SelectField label="Community" name="community" value={form.community} options={['Maithil Brahmin', 'Maithil Kayastha', 'Maithil community', 'Prefer to self-describe', 'Prefer not to disclose']} onChange={update} help="Shared in your own words." /><Field label="Sub-community" name="subCommunity" value={form.subCommunity} onChange={update} optional /><DisclosureField label="Gotra" name="gotra" value={form.gotra} update={update} help="Ancestral lineage identifier (e.g. Kashyapa, Bharadwaja, Sandilya)." /><DisclosureField label="Mool" name="mool" value={form.mool} update={update} help="Family origin village or ancestral mool (e.g. Sakri, Gangoli, Ujan)." /><DisclosureField label="Ancestral village" name="ancestralVillage" value={form.ancestralVillage} update={update} help="Mithila ancestral village." /><DisclosureField label="Kul" name="kul" value={form.kul} update={update} help="Family Kul identifier." /><DisclosureField label="Pravara" name="pravara" value={form.pravara} update={update} help="Optional family-specific pravara." /><DisclosureField label="Kuldevi / Kuldevta" name="kuldevi" value={form.kuldevi} update={update} help="Family deity." /><label className="pm-cultural-field"><span><strong>Panji availability</strong><small>Panji documentation availability</small></span><span className="pm-disclosure-options">{disclosureOptions.map((option) => <button type="button" key={option} className={form.panjiAvailability === option ? 'is-selected' : ''} onClick={() => update('panjiAvailability', option as Disclosure)}>{option === 'known' ? 'Available' : option === 'not-known' ? 'Not known' : option === 'not-applicable' ? 'Not applicable' : 'Prefer not to disclose'}</button>)}</span></label><TextareaField label="Maternal lineage information" name="maternalLineage" value={form.maternalLineage} onChange={update} optional help="Maternal family roots (Matri Paksha)." /><div className="pm-field pm-field-wide"><PrivacyControl value={form.culturalVisibility} onChange={(value) => update('culturalVisibility', value)} /></div><div className="pm-cultural-note"><ShieldCheck /><span><strong>Authentic Lineage.</strong> Verified through your profile credentials in MongoDB Atlas.</span></div></FormSection>
+  return (
+    <FormSection eyebrow="Your Mithila roots" title="Cultural information" description="Optional cultural expressions and heritage details — shared strictly on your terms.">
+      <SelectField label="Maithili language fluency" name="maithiliFluency" value={form.maithiliFluency} options={['', 'Native / Fluent', 'Conversational', 'Understanding', 'Learning', 'Prefer not to disclose']} onChange={update} />
+      <SelectField label="Broad ancestral region" name="ancestralRegion" value={form.ancestralRegion} options={['', 'Darbhanga–Madhubani', 'Kosi–Saharsa', 'Samastipur–Begusarai', 'Sitamarhi–Sheohar', 'Mithila–Janakpur', 'Diaspora / Other']} onChange={update} />
+      <div className="pm-field pm-field-wide">
+        <span><strong>Cultural interests &amp; traditions</strong> <small>(Optional)</small></span>
+        <div className="pm-disclosure-options" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+          {CULTURAL_INTEREST_OPTIONS.map((tag) => {
+            const activeTag = form.culturalInterests.includes(tag)
+            return (
+              <button type="button" key={tag} className={activeTag ? 'is-selected' : ''} onClick={() => toggleInterest(tag)}>
+                {tag}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <SelectField label="Community" name="community" value={form.community} options={['Maithil Brahmin', 'Maithil Kayastha', 'Maithil community', 'Prefer to self-describe', 'Prefer not to disclose']} onChange={update} help="Shared in your own words." />
+      <Field label="Sub-community" name="subCommunity" value={form.subCommunity} onChange={update} optional />
+      <DisclosureField label="Gotra (optional)" name="gotra" value={form.gotra} update={update} help="Ancestral lineage identifier — never assumed or required." />
+      <DisclosureField label="Mool (optional)" name="mool" value={form.mool} update={update} help="Family origin mool — never assumed or required." />
+      <DisclosureField label="Ancestral village (optional)" name="ancestralVillage" value={form.ancestralVillage} update={update} help="Mithila ancestral village." />
+      <DisclosureField label="Kul" name="kul" value={form.kul} update={update} help="Family Kul identifier." />
+      <DisclosureField label="Pravara" name="pravara" value={form.pravara} update={update} help="Optional family-specific pravara." />
+      <DisclosureField label="Kuldevi / Kuldevta" name="kuldevi" value={form.kuldevi} update={update} help="Family deity." />
+      <label className="pm-cultural-field"><span><strong>Panji availability</strong><small>Panji documentation availability</small></span><span className="pm-disclosure-options">{disclosureOptions.map((option) => <button type="button" key={option} className={form.panjiAvailability === option ? 'is-selected' : ''} onClick={() => update('panjiAvailability', option as Disclosure)}>{option === 'known' ? 'Available' : option === 'not-known' ? 'Not known' : option === 'not-applicable' ? 'Not applicable' : 'Prefer not to disclose'}</button>)}</span></label>
+      <TextareaField label="Maternal lineage information" name="maternalLineage" value={form.maternalLineage} onChange={update} optional help="Maternal family roots (Matri Paksha)." />
+      <div className="pm-field pm-field-wide"><PrivacyControl value={form.culturalVisibility} onChange={(value) => update('culturalVisibility', value)} /></div>
+      <div className="pm-cultural-note"><ShieldCheck /><span><strong>Authentic &amp; Voluntary.</strong> Cultural details are never used for automated filtering or rejection.</span></div>
+    </FormSection>
+  )
+}
+
+const VALUES_QUESTIONS: Array<{ key: keyof ProfileForm['valuesAlignment']; label: string; options: string[] }> = [
+  { key: 'relocation', label: 'Relocation outlook', options: ['Open to relocating', 'Prefer current city', 'Open to abroad', 'Flexible / discuss'] },
+  { key: 'livingArrangement', label: 'Living arrangement preference', options: ['Nuclear setup', 'With parents', 'Near parents', 'Flexible / discuss'] },
+  { key: 'careerPriority', label: 'Career priorities', options: ['Both careers equal', 'Flexible / adaptable', 'Location-anchored', 'Prefer to discuss'] },
+  { key: 'financialApproach', label: 'Financial expectations', options: ['Shared joint planning', 'Independent + shared pool', 'Traditional', 'Prefer to discuss'] },
+  { key: 'eldercare', label: 'Eldercare outlook', options: ['Active shared responsibility', 'Supportive from afar', 'Flexible / discuss'] },
+  { key: 'familyPlanning', label: 'Family planning', options: ['Open to children', 'Prefer no children', 'Undecided / discuss', 'Prefer not to say'] },
+]
+
+function ValuesSection({
+  form,
+  updateValue,
+  updateVisibility,
+}: {
+  form: ProfileForm
+  updateValue: (key: keyof ProfileForm['valuesAlignment'], value: string) => void
+  updateVisibility: (value: string) => void
+}) {
+  return (
+    <FormSection
+      eyebrow="Shared outlook"
+      title="Values & life-stage check-in"
+      description="Optional six-question alignment check-in. Private by default — you decide if and when to share."
+    >
+      {VALUES_QUESTIONS.map((q) => (
+        <label className="pm-field" key={q.key}>
+          <span>{q.label} <small>(Optional)</small></span>
+          <select
+            value={form.valuesAlignment[q.key] || ''}
+            onChange={(e) => updateValue(q.key, e.target.value)}
+          >
+            <option value="">Not answered (clear)</option>
+            {q.options.map((opt) => (
+              <option key={opt} value={opt}>{opt}</option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <div className="pm-field pm-field-wide">
+        <PrivacyControl value={form.valuesVisibility} onChange={updateVisibility} />
+      </div>
+      <div className="pm-cultural-note">
+        <LockKeyhole />
+        <span><strong>Private by Default.</strong> Answers are never used in search filters or automated scoring.</span>
+      </div>
+    </FormSection>
+  )
 }
 
 function PhotosSection({ photos, setPhotos }: { photos: any[]; setPhotos: (photos: any[]) => void }) {
@@ -205,10 +304,12 @@ const emptyForm: ProfileForm = {
   highestQualification: 'Postgraduate', degree: 'Graduate', college: 'University', occupation: 'Professional',
   workingSector: 'Private sector', employer: '', annualIncome: 'Prefer not to disclose', workLocation: 'Patna',
   professionalDescription: '', fatherOccupation: '', motherOccupation: '', siblings: 'None specified',
-  familyType: 'Nuclear', familyValues: 'Progressive with strong roots', familyVillage: 'Madhubani', familyDescription: '',
-  familyVisibility: 'Members only', community: 'Maithil community', subCommunity: '', gotra: 'Kashyapa',
-  mool: 'Sakri', ancestralVillage: 'Madhubani', kul: 'Not known', pravara: 'Not applicable',
-  kuldevi: 'Prefer not to disclose', panjiAvailability: 'not-known', maternalLineage: '', culturalVisibility: 'Members only',
+  familyType: 'Nuclear', familyValues: 'Progressive with strong roots', familyVillage: '', familyDescription: '', familyCustoms: '',
+  familyVisibility: 'Members only', community: 'Maithil community', subCommunity: '', gotra: '',
+  mool: '', ancestralVillage: '', kul: 'Not known', pravara: 'Not applicable',
+  kuldevi: 'Prefer not to disclose', panjiAvailability: 'not-known', maternalLineage: '',
+  maithiliFluency: '', ancestralRegion: '', culturalInterests: [], culturalVisibility: 'Members only',
+  valuesAlignment: {}, valuesVisibility: 'Only me',
   ageRange: '24–32 years', heightRange: '5 ft 2 in – 6 ft 0 in', educationPreference: 'Graduate or above',
   professionPreference: 'Stable meaningful work', locationPreference: 'Open to discussion', communityPreference: 'Open to conversation',
   lifestylePreference: 'Balanced', employmentPreference: 'Professional', relocationPreference: 'Open to discussion',
@@ -216,7 +317,9 @@ const emptyForm: ProfileForm = {
 }
 
 export default function ProfileApp() {
+  const router = useRouter()
   const { user, login, logout, openAuthModal } = useAuth()
+  const [loggingOut, setLoggingOut] = useState(false)
   const [active, setActive] = useState<Section>('overview')
   const [form, setForm] = useState<ProfileForm>(emptyForm)
   const [profileMeta, setProfileMeta] = useState<any>(null)
@@ -272,20 +375,26 @@ export default function ProfileApp() {
               siblings: p.siblings || 'None specified',
               familyType: p.familyType || 'Nuclear',
               familyValues: p.familyValues || 'Progressive with strong roots',
-              familyVillage: p.familyVillage || 'Madhubani',
+              familyVillage: p.familyVillage || '',
               familyDescription: p.familyDescription || '',
+              familyCustoms: p.familyCustoms || '',
               familyVisibility: p.familyVisibility || 'Members only',
               community: p.community || 'Maithil community',
               subCommunity: p.subCommunity || '',
-              gotra: p.gotra || 'Kashyapa',
-              mool: p.mool || 'Sakri',
-              ancestralVillage: p.ancestralVillage || 'Madhubani',
+              gotra: p.gotra || '',
+              mool: p.mool || '',
+              ancestralVillage: p.ancestralVillage || '',
               kul: p.kul || 'Not known',
               pravara: p.pravara || 'Not applicable',
               kuldevi: p.kuldevi || 'Prefer not to disclose',
               panjiAvailability: p.panjiAvailability || 'not-known',
               maternalLineage: p.maternalLineage || '',
+              maithiliFluency: p.maithiliFluency || '',
+              ancestralRegion: p.ancestralRegion || '',
+              culturalInterests: Array.isArray(p.culturalInterests) ? p.culturalInterests : [],
               culturalVisibility: p.culturalVisibility || 'Members only',
+              valuesAlignment: p.valuesAlignment || {},
+              valuesVisibility: p.valuesVisibility || 'Only me',
               ageRange: p.ageRange || '24–32 years',
               heightRange: p.heightRange || '5 ft 2 in – 6 ft 0 in',
               educationPreference: p.educationPreference || 'Graduate or above',
@@ -526,14 +635,47 @@ export default function ProfileApp() {
                 completionItems={completionItems}
                 selectSection={selectSection}
                 user={user}
-                onLogout={logout}
+                onLogout={() => {
+                  if (loggingOut) return
+                  setLoggingOut(true)
+                  logout()
+                  router.push('/login')
+                }}
                 onLogin={openAuthModal}
               />
             )}
             {active === 'personal' && <PersonalSection form={form} update={update} />}
             {active === 'career' && <CareerSection form={form} update={update} />}
             {active === 'family' && <FamilySection form={form} update={update} />}
-            {active === 'cultural' && <CulturalSection form={form} update={update} />}
+            {active === 'cultural' && (
+              <CulturalSection
+                form={form}
+                update={update}
+                toggleInterest={(tag) => {
+                  const next = form.culturalInterests.includes(tag)
+                    ? form.culturalInterests.filter((t) => t !== tag)
+                    : [...form.culturalInterests, tag].slice(0, 8)
+                  setForm((cur) => ({ ...cur, culturalInterests: next }))
+                  setDirty(true)
+                  setSaved(false)
+                }}
+              />
+            )}
+            {active === 'values' && (
+              <ValuesSection
+                form={form}
+                updateValue={(key, value) => {
+                  setForm((cur) => ({ ...cur, valuesAlignment: { ...cur.valuesAlignment, [key]: value } }))
+                  setDirty(true)
+                  setSaved(false)
+                }}
+                updateVisibility={(value) => {
+                  setForm((cur) => ({ ...cur, valuesVisibility: value }))
+                  setDirty(true)
+                  setSaved(false)
+                }}
+              />
+            )}
             {active === 'photos' && <PhotosSection photos={photos} setPhotos={(next) => { setPhotos(next); setDirty(true); setSaved(false) }} />}
             {active === 'preferences' && <PreferencesSection form={form} update={update} />}
             {active === 'preview' && <PreviewSection form={form} photos={photos} />}
@@ -729,6 +871,7 @@ function Overview({
           </div>
         </aside>
       </div>
+      <ShareLinksPanel />
     </>
   )
 }

@@ -240,9 +240,8 @@
 }
 
 .dm-tabs button i {
-  position: absolute;
-  top: 8px;
-  right: 4px;
+  display: inline-block;
+  margin-left: 6px;
   padding: 2px 6px;
   border-radius: 99px;
   background: var(--terracotta, #A8331E);
@@ -250,6 +249,7 @@
   font-size: 9px;
   font-weight: 700;
   font-style: normal;
+  vertical-align: middle;
 }
 
 .dm-content-layout {
@@ -536,10 +536,9 @@
 
 .dm-sort select {
   border: 0;
-  appearance: none;
-  background: transparent;
+  background-color: transparent;
   color: var(--royal-emerald, #0B241D);
-  padding-right: 18px;
+  padding-right: 4px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -628,6 +627,8 @@
 }
 
 .dm-main-search kbd {
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid rgba(15, 23, 42, 0.12);
   border-radius: 4px;
   padding: 2px 6px;
@@ -751,8 +752,8 @@
 
 .dm-card-id {
   position: absolute;
-  left: 12px;
-  top: 12px;
+  right: 12px;
+  top: 10px;
   color: #FAF9F6;
   font-size: 10px;
   font-weight: 700;

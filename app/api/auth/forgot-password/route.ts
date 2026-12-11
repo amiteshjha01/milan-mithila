@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { connectMongo } from '@/lib/mongodb'
 import { MongoUser } from '@/lib/mongodb-models'
-import { fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
+import { checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
 import { generateToken, hashToken } from '@/lib/security/session'
-import { rateLimit } from '@/lib/security/rate-limit'
 import { sendPasswordResetEmail } from '@/lib/mailer'
 
 export const dynamic = 'force-dynamic'
@@ -28,9 +27,10 @@ export async function POST(request: Request) {
     const { email } = parsed.data
 
     const ip = getClientIp(request)
-    if (!rateLimit(`forgot:ip:${ip}`, 10, 60 * 60_000).allowed || !rateLimit(`forgot:email:${email}`, 3, 60 * 60_000).allowed) {
-      return fail(429, 'Too many requests. Please try again later.')
-    }
+    const blocked =
+      (await checkRateLimit(`forgot:ip:${ip}`, 10, 60 * 60_000)) ||
+      (await checkRateLimit(`forgot:email:${email}`, 3, 60 * 60_000))
+    if (blocked) return blocked
 
     const mongo = await connectMongo()
     if (!mongo) return fail(503, 'Service temporarily unavailable.')
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
         { _id: user._id },
         { $set: { resetPasswordToken: hashToken(token), resetPasswordExpires: new Date(Date.now() + RESET_TTL_MS) } }
       )
-      await sendPasswordResetEmail(email, `${base}/reset-password?token=${encodeURIComponent(token)}`)
+      await sendPasswordResetEmail(email, `${base}/reset-password?token=${encodeURIComponent(token)}`, user.name)
     }
     return NextResponse.json({ ok: true, message: GENERIC })
   } catch (error) {

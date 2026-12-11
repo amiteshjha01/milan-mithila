@@ -295,6 +295,9 @@ function ProfileGallery({ profile }: { profile: ProfileDetail }) {
 
 function CulturalSection({ profile, openSections, toggle }: { profile: ProfileDetail; openSections: string[]; toggle: (id: string) => void }) {
   const cultural = [
+    { label: 'Maithili fluency', value: profile.maithiliFluency },
+    { label: 'Ancestral region', value: profile.ancestralRegion },
+    { label: 'Cultural interests', value: profile.culturalInterests?.length ? profile.culturalInterests.join(', ') : undefined },
     { label: 'Community', value: profile.community },
     { label: 'Sub-community', value: profile.subCommunity },
     { label: 'Gotra', value: profile.gotra },
@@ -481,7 +484,7 @@ function SimilarCard({ profile, onOpen }: { profile: any; onOpen: (id: string) =
   return (
     <button className="pd-similar-card" onClick={() => onOpen(profile.id)}>
       <div className="pd-similar-photo">
-        <Image src={profile.image || profile.photos?.[0] || '/images/placeholder-user.jpg'} alt={`${profile.name} profile photograph`} fill sizes="180px" style={{ objectFit: 'cover' }} />
+        <Image src={profile.image || profile.photos?.[0] || '/placeholder-user.jpg'} alt={`${profile.name} profile photograph`} fill sizes="180px" style={{ objectFit: 'cover' }} />
       </div>
       <div>
         <strong>{profile.name || profile.displayName}</strong>
@@ -500,6 +503,7 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
   const [viewMode, setViewMode] = useState<'seeker' | 'family'>('seeker')
   const [openSections, setOpenSections] = useState(['personal', 'career', 'family', 'cultural', 'family-companion', 'guna-milan', 'preferences'])
   const [interestSent, setInterestSent] = useState(false)
+  const [interestLoading, setInterestLoading] = useState(false)
   const [shortlisted, setShortlisted] = useState(false)
   const [modal, setModal] = useState<'interest' | 'report' | 'block' | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -558,7 +562,7 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
     if (dbProfile.gallery) return dbProfile as ProfileDetail
 
     // Transform MongoDB profile model to ProfileDetail interface
-    const avatarImg = dbProfile.photos?.[0] || dbProfile.avatar || '/images/placeholder-user.jpg'
+    const avatarImg = dbProfile.photos?.[0] || dbProfile.avatar || '/placeholder-user.jpg'
     return ({
       id: dbProfile.id || dbProfile.profileCode,
       name: dbProfile.name || dbProfile.displayName,
@@ -576,11 +580,17 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
       verified: Boolean(dbProfile.verified),
       verificationLabel: dbProfile.verificationLabel || 'Identity & Lineage Verified',
       height: dbProfile.height || `5'6"`,
-      community: dbProfile.community || 'Maithil Brahmin',
-      subCommunity: dbProfile.subCommunity || 'Shrotriya / Bika',
-      gotra: dbProfile.gotra || 'Kashyapa',
-      mool: dbProfile.mool || 'Gangoli',
-      ancestralVillage: dbProfile.ancestralVillage || dbProfile.nativeDistrict,
+      community: dbProfile.community || 'Maithil community',
+      subCommunity: dbProfile.subCommunity || '',
+      gotra: dbProfile.gotra || undefined,
+      mool: dbProfile.mool || undefined,
+      ancestralVillage: dbProfile.ancestralVillage || undefined,
+      maithiliFluency: dbProfile.maithiliFluency || undefined,
+      ancestralRegion: dbProfile.ancestralRegion || undefined,
+      culturalInterests: Array.isArray(dbProfile.culturalInterests) ? dbProfile.culturalInterests : [],
+      familyCustoms: dbProfile.familyCustoms || undefined,
+      valuesAlignment: dbProfile.valuesAlignment || undefined,
+      matchBrief: Array.isArray(dbProfile.matchBrief) ? dbProfile.matchBrief : undefined,
       familyValues: dbProfile.familyValues || 'Traditional values with modern perspective',
       familySummary: dbProfile.familySummary || 'Respected family in Mithilanchal with deep spiritual roots.',
       introduction: dbProfile.introduction || 'Looking for an understanding partner who values family traditions and intellectual growth.',
@@ -601,7 +611,7 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
       familyCompanion: {
         elderSummary: 'Elders welcome conversation with prospective families at mutually agreed hours.',
         parentalApprovalStatus: 'Family fully supportive and engaged',
-        ancestralMoolOrigin: dbProfile.mool || 'Gangoli Mool',
+        ancestralMoolOrigin: dbProfile.mool || 'Not disclosed',
         villageSettlement: dbProfile.ancestralVillage || dbProfile.nativeDistrict,
         preferredElderContactMode: 'Telephonic introduction arranged via verified platform request',
         familyValuesReflection: 'Upholding Maithil heritage, respecting ancestral traditions, and nurturing contemporary life goals.',
@@ -657,7 +667,7 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
         city: p.city || p.currentCity || 'Mithila',
         nativeDistrict: p.nativeDistrict,
         profession: p.profession || p.role || 'Member',
-        image: p.avatar || '/images/placeholder-user.jpg',
+        image: p.avatar || '/placeholder-user.jpg',
       }))
     : profileDetails.filter((item) => item.id !== profile.id).slice(0, 4)
 
@@ -675,8 +685,35 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
     }
   }
 
-  const confirmModal = (message: string) => {
-    if (modal === 'interest') setInterestSent(true)
+  const confirmModal = async (message: string) => {
+    if (modal === 'interest') {
+      if (interestLoading || interestSent) return
+      setInterestLoading(true)
+      try {
+        const res = await fetch('/api/interests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'TOGGLE', receiverId: profile.id }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok && data.ok) {
+          setInterestSent(data.action !== 'withdrawn')
+          setModal(null)
+          showToast(message)
+        } else if (res.status === 409) {
+          setInterestSent(true)
+          setModal(null)
+          showToast('Interest already exists for this member.')
+        } else {
+          showToast(data.error || 'Could not send interest. Please sign in and try again.')
+        }
+      } catch {
+        showToast('Network error while sending interest. Please try again.')
+      } finally {
+        setInterestLoading(false)
+      }
+      return
+    }
     if (modal === 'block') setHidden(true)
     setModal(null)
     showToast(message)
@@ -985,10 +1022,45 @@ export default function ProfileDetailApp({ profileId }: { profileId: string }) {
                 <span>Family background</span>
                 <p>{profile.familyBackground}</p>
               </div>
+              {profile.familyCustoms && (
+                <div className="pd-text-block" style={{ marginTop: 12 }}>
+                  <span>Household customs &amp; traditions</span>
+                  <p>{profile.familyCustoms}</p>
+                </div>
+              )}
             </InfoSection>
+
+            {/* WHY YOU MATCH (EXPLAINABLE COMPATIBILITY BRIEF) */}
+            {Array.isArray(profile.matchBrief) && profile.matchBrief.length > 0 && (
+              <InfoSection id="why-you-match" eyebrow="Shared context" title="Why you match" openSections={openSections} toggle={toggleSection}>
+                <div className="pd-preference-banner" style={{ marginBottom: 12 }}>
+                  <Sparkles />
+                  <span>Deterministic shared-context highlights — never an automated score or eligibility judgment.</span>
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8, color: 'var(--foreground)', fontSize: 14, lineHeight: 1.6 }}>
+                  {profile.matchBrief.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </InfoSection>
+            )}
 
             {/* CULTURAL LINEAGE SECTION */}
             <CulturalSection profile={profile} openSections={openSections} toggle={toggleSection} />
+
+            {/* VALUES & LIFE-STAGE CHECK-IN (SHOWN ONLY WHEN OWNER PERMITS) */}
+            {profile.valuesAlignment && Object.keys(profile.valuesAlignment).length > 0 && (
+              <InfoSection id="values" eyebrow="Shared outlook" title="Values & life-stage check-in" openSections={openSections} toggle={toggleSection}>
+                <DetailGrid items={[
+                  { label: 'Relocation outlook', value: profile.valuesAlignment.relocation },
+                  { label: 'Living arrangement', value: profile.valuesAlignment.livingArrangement },
+                  { label: 'Career priorities', value: profile.valuesAlignment.careerPriority },
+                  { label: 'Financial expectations', value: profile.valuesAlignment.financialApproach },
+                  { label: 'Eldercare outlook', value: profile.valuesAlignment.eldercare },
+                  { label: 'Family planning', value: profile.valuesAlignment.familyPlanning },
+                ].filter((item) => Boolean(item.value))} />
+              </InfoSection>
+            )}
 
             {/* FEATURE 2: KUNDALI & ASHTAKOOT GUNA MILAN */}
             <GunaMilanSection profile={profile} openSections={openSections} toggle={toggleSection} />

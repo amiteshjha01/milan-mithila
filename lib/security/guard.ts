@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { connectMongo } from '@/lib/mongodb'
+import { rateLimit } from '@/lib/security/rate-limit'
 import {
   SESSION_COOKIE_NAME,
   SESSION_POLICY,
@@ -156,3 +157,20 @@ export function escapeRegex(input: string): string {
 }
 
 export const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/
+
+/**
+ * Enforces distributed rate limiting and translates failures cleanly:
+ * - unavailable (MongoDB down in production) => 503 Service temporarily unavailable
+ * - limit exceeded => 429 Too many requests
+ */
+export async function checkRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+  message = 'Too many requests. Please try again later.'
+): Promise<NextResponse | null> {
+  const rl = await rateLimit(key, limit, windowMs)
+  if (rl.unavailable) return fail(503, 'Service temporarily unavailable.')
+  if (!rl.allowed) return fail(429, message)
+  return null
+}

@@ -304,14 +304,46 @@ export function MembershipPage() {
 
 export function ContactPage() {
   const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [referenceId, setReferenceId] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [category, setCategory] = useState('GENERAL')
+  const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
+  const [website, setWebsite] = useState('')
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!name.trim() || !email.trim() || !message.trim()) return
-    setSubmitted(true)
+    if (submitting || !name.trim() || !email.trim() || !subject.trim() || !message.trim()) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          category,
+          subject: subject.trim(),
+          message: message.trim(),
+          website,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok && data.ok) {
+        setReferenceId(data.referenceId || '')
+        setSubmitted(true)
+      } else {
+        setError(data.error || 'Could not submit your inquiry. Please try again.')
+      }
+    } catch {
+      setError('Network error while submitting your inquiry. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -327,20 +359,20 @@ export function ContactPage() {
           <SectionTitle
             kicker="Contact & support"
             title={<>A real person is <em>the point.</em></>}
-            copy="Reach out to our community coordinators and grievance redressal team."
+            copy="Reach out to our community coordinators and grievance redressal desk using the inquiry form."
           />
           <div className="contact-details">
             <div>
-              <span>Email</span>
-              <strong>hello@mithilamilan.example</strong>
+              <span>Community Support Desk</span>
+              <strong>Submit via this official inquiry form (tracked by reference ID)</strong>
             </div>
             <div>
               <span>Community Desk</span>
-              <strong>New Delhi & Darbhanga Regional Liaison</strong>
+              <strong>New Delhi &amp; Darbhanga Regional Liaison</strong>
             </div>
             <div>
-              <span>Grievance Officer</span>
-              <strong>grievance@mithilamilan.example</strong>
+              <span>Grievance Redressal</span>
+              <strong>Select &ldquo;Privacy &amp; Grievance (DPDP)&rdquo; in the form</strong>
             </div>
           </div>
         </div>
@@ -355,13 +387,13 @@ export function ContactPage() {
             }}
           >
             <span style={{ color: 'var(--terracotta)', fontSize: '11px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase' }}>
-              Message Received
+              Inquiry Recorded {referenceId ? `· ${referenceId}` : ''}
             </span>
             <h3 style={{ fontFamily: 'var(--font-playfair), Georgia, serif', fontSize: '28px', margin: '16px 0 10px', fontWeight: 500 }}>
               Pranam, {name}.
             </h3>
             <p style={{ color: 'rgba(32,50,44,0.7)', fontSize: '14px', lineHeight: 1.7, margin: 0 }}>
-              Thank you for sharing your thoughts with us. We have received your note and will review it with our community desk. Sincere feedback helps shape a more respectful matrimonial space.
+              Your inquiry has been submitted and recorded for review by our community desk. Please retain your reference ID{referenceId ? ` (${referenceId})` : ''} for follow-up.
             </p>
             <button
               type="button"
@@ -369,9 +401,13 @@ export function ContactPage() {
               style={{ marginTop: '24px' }}
               onClick={() => {
                 setSubmitted(false)
+                setReferenceId('')
                 setName('')
                 setEmail('')
+                setCategory('GENERAL')
+                setSubject('')
                 setMessage('')
+                setWebsite('')
               }}
             >
               Send another note <Arrow />
@@ -386,6 +422,7 @@ export function ContactPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
+              maxLength={100}
               placeholder="How should we address you?"
             />
 
@@ -397,8 +434,41 @@ export function ContactPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              placeholder="you@example.com"
+              maxLength={254}
+              placeholder="you@domain.com"
             />
+
+            <label htmlFor="category">Inquiry category</label>
+            <select
+              id="category"
+              name="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="GENERAL">General Inquiry</option>
+              <option value="SUPPORT">Member Support</option>
+              <option value="PRIVACY_GRIEVANCE">Privacy &amp; Grievance (DPDP)</option>
+              <option value="TRUST_SAFETY">Trust &amp; Safety Report</option>
+              <option value="PARTNERSHIP">Community Partnership</option>
+            </select>
+
+            <label htmlFor="subject">Subject</label>
+            <input
+              id="subject"
+              name="subject"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              required
+              minLength={3}
+              maxLength={160}
+              placeholder="Brief summary of your inquiry"
+            />
+
+            {/* Honeypot spam field (hidden from users) */}
+            <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', opacity: 0, height: 0, overflow: 'hidden' }}>
+              <label htmlFor="website">Website</label>
+              <input id="website" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </div>
 
             <label htmlFor="message">Your message</label>
             <textarea
@@ -408,14 +478,21 @@ export function ContactPage() {
               onChange={(e) => setMessage(e.target.value)}
               required
               minLength={10}
+              maxLength={3000}
               placeholder="Share a question, idea, or concern."
               rows={5}
             />
 
-            <button className="button button-primary" type="submit">
-              Send message <Arrow />
+            {error && (
+              <p role="alert" style={{ color: '#b3261e', fontSize: '13px', margin: '0 0 8px' }}>
+                {error}
+              </p>
+            )}
+
+            <button className="button button-primary" type="submit" disabled={submitting}>
+              {submitting ? 'Submitting…' : 'Send message'} <Arrow />
             </button>
-            <p className="form-note">Your correspondence is held in privacy under our community charter.</p>
+            <p className="form-note">Your correspondence is stored securely and handled under our community charter.</p>
           </form>
         )}
       </section>

@@ -36,6 +36,14 @@ const nextConfig = {
         ],
       },
       { source: '/api/(.*)', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
+      {
+        source: '/share/(.*)',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+        ],
+      },
     ]
   },
 }

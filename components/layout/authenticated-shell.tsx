@@ -243,7 +243,7 @@ export default function AuthenticatedShell({
                     name: 'Amitesh Jha',
                     email: 'amitesh@mithilamilan.com',
                     role: 'Candidate (Seeker)',
-                    avatar: '/images/placeholder-user.jpg',
+                    avatar: '/placeholder-user.jpg',
                     isVerified: true,
                   })
                 }}

@@ -6,8 +6,7 @@ import { createMember, publicUser } from '@/lib/accounts'
 import { burnPasswordCheck, verifyPassword } from '@/lib/security/password'
 import { createSession, revokeAllUserSessions } from '@/lib/security/session'
 import { verifyGoogleIdToken, GoogleAuthNotConfiguredError } from '@/lib/security/google'
-import { applySessionCookie, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
-import { rateLimit } from '@/lib/security/rate-limit'
+import { applySessionCookie, checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,9 +32,11 @@ export async function POST(request: Request) {
     const d = parsed.data
 
     const ip = getClientIp(request)
-    if (!rateLimit(`login:ip:${ip}`, 30, 15 * 60_000).allowed) return fail(429, 'Too many attempts. Please try again later.')
-    if (d.provider === 'CREDENTIALS' && !rateLimit(`login:acct:${d.email}`, 8, 15 * 60_000).allowed) {
-      return fail(429, 'Too many attempts. Please try again later.')
+    const ipBlocked = await checkRateLimit(`login:ip:${ip}`, 30, 15 * 60_000, 'Too many attempts. Please try again later.')
+    if (ipBlocked) return ipBlocked
+    if (d.provider === 'CREDENTIALS') {
+      const acctBlocked = await checkRateLimit(`login:acct:${d.email}`, 8, 15 * 60_000, 'Too many attempts. Please try again later.')
+      if (acctBlocked) return acctBlocked
     }
 
     const mongo = await connectMongo()

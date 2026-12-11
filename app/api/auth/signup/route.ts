@@ -4,9 +4,9 @@ import { connectMongo } from '@/lib/mongodb'
 import { MongoUser, MongoProfile } from '@/lib/mongodb-models'
 import { createMember, publicUser } from '@/lib/accounts'
 import { hashPassword, validatePasswordStrength } from '@/lib/security/password'
-import { createSession } from '@/lib/security/session'
-import { applySessionCookie, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
-import { rateLimit } from '@/lib/security/rate-limit'
+import { createSession, generateToken, hashToken } from '@/lib/security/session'
+import { applySessionCookie, checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
+import { sendVerificationEmail, sendWelcomeEmail } from '@/lib/mailer'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +28,8 @@ export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return fail(403, 'Cross-site request blocked.')
   try {
     const ip = getClientIp(request)
-    if (!rateLimit(`signup:ip:${ip}`, 10, 60 * 60_000).allowed) return fail(429, 'Too many sign-up attempts. Please try again later.')
+    const blocked = await checkRateLimit(`signup:ip:${ip}`, 10, 60 * 60_000, 'Too many sign-up attempts. Please try again later.')
+    if (blocked) return blocked
 
     const parsed = signupSchema.safeParse(await readJson(request))
     if (!parsed.success) return fail(400, 'Please fill all required registration details accurately.')
@@ -64,6 +65,25 @@ export async function POST(request: Request) {
     } catch (e: any) {
       if (e?.code === 11000) return fail(409, 'An account with this email already exists. Please log in.')
       throw e
+    }
+
+    const verifyToken = generateToken()
+    await MongoUser.updateOne(
+      { _id: created.user._id },
+      {
+        $set: {
+          emailVerificationToken: hashToken(verifyToken),
+          emailVerificationExpires: new Date(Date.now() + 24 * 3600_000),
+        },
+      }
+    )
+
+    const base = (process.env.APP_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000')).replace(/\/+$/, '')
+    if (base) {
+      await Promise.allSettled([
+        sendWelcomeEmail(d.email, `${base}/dashboard`, d.fullName),
+        sendVerificationEmail(d.email, `${base}/verify-email?token=${encodeURIComponent(verifyToken)}`, d.fullName),
+      ])
     }
 
     const { token } = await createSession(String(created.user._id), 'USER', { ip, userAgent: request.headers.get('user-agent') || undefined })

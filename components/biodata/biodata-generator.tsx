@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
+import { ShareLinksPanel } from '@/components/share/share-links-panel'
 import {
   Printer, Share2, ArrowLeft, Download, Check, Sparkles, ShieldCheck, Heart,
   MapPin, Phone, Mail, Award, UserCheck, Edit3, Eye, RotateCcw, User, Briefcase,
@@ -1694,9 +1695,10 @@ export function BiodataGeneratorApp() {
           <div
             className="no-print"
             style={{
-              position: 'absolute',
-              top: '16px',
-              right: '16px',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              marginBottom: '12px',
+              position: 'relative',
               zIndex: 10,
             }}
           >
@@ -2053,6 +2055,10 @@ export function BiodataGeneratorApp() {
           </div>
         </section>
       </article>
+
+      <div className="no-print" style={{ maxWidth: 960, margin: '24px auto 0', padding: '0 16px' }}>
+        <ShareLinksPanel />
+      </div>
 
       {/* Print Stylesheet Overrides */}
       <style jsx global>{`

@@ -15,6 +15,8 @@ const PRIVATE_DISALLOW = [
   '/login',
   '/signup',
   '/reset-password',
+  '/verify-email',
+  '/share',
 ]
 
 const PUBLIC_ALLOW = [

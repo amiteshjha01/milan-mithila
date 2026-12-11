@@ -5,8 +5,7 @@ import { MongoUser } from '@/lib/mongodb-models'
 import { publicUser } from '@/lib/accounts'
 import { burnPasswordCheck, verifyPassword } from '@/lib/security/password'
 import { createSession } from '@/lib/security/session'
-import { applySessionCookie, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
-import { rateLimit } from '@/lib/security/rate-limit'
+import { applySessionCookie, checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,9 +29,10 @@ export async function POST(request: Request) {
     const { email, password } = parsed.data
 
     const ip = getClientIp(request)
-    if (!rateLimit(`admin:ip:${ip}`, 10, 15 * 60_000).allowed || !rateLimit(`admin:acct:${email}`, 5, 15 * 60_000).allowed) {
-      return fail(429, 'Too many attempts. Please try again later.')
-    }
+    const blocked =
+      (await checkRateLimit(`admin:ip:${ip}`, 10, 15 * 60_000, 'Too many attempts. Please try again later.')) ||
+      (await checkRateLimit(`admin:acct:${email}`, 5, 15 * 60_000, 'Too many attempts. Please try again later.'))
+    if (blocked) return blocked
 
     const mongo = await connectMongo()
     if (!mongo) return fail(503, 'Service temporarily unavailable.')

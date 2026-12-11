@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { connectMongo } from '@/lib/mongodb'
 import { MongoUser } from '@/lib/mongodb-models'
-import { fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
+import { checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
 import { hashToken, revokeAllUserSessions } from '@/lib/security/session'
 import { hashPassword, validatePasswordStrength } from '@/lib/security/password'
-import { rateLimit } from '@/lib/security/rate-limit'
+import { sendPasswordChangedEmail } from '@/lib/mailer'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +18,8 @@ const resetSchema = z.object({ token: z.string().min(20).max(200), password: z.s
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return fail(403, 'Cross-site request blocked.')
   try {
-    if (!rateLimit(`reset:ip:${getClientIp(request)}`, 10, 60 * 60_000).allowed) return fail(429, 'Too many requests. Please try again later.')
+    const blocked = await checkRateLimit(`reset:ip:${getClientIp(request)}`, 10, 60 * 60_000)
+    if (blocked) return blocked
     const parsed = resetSchema.safeParse(await readJson(request))
     if (!parsed.success) return fail(400, 'This reset link is invalid or has expired.')
 
@@ -44,6 +45,12 @@ export async function POST(request: Request) {
     if (!updated) return fail(400, 'This reset link is invalid or has expired.')
 
     await revokeAllUserSessions(String(updated._id), 'password_reset')
+
+    const base = (process.env.APP_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000')).replace(/\/+$/, '')
+    if (base) {
+      await sendPasswordChangedEmail(updated.email, `${base}/login`, updated.name, new Date()).catch(() => {})
+    }
+
     return NextResponse.json({ ok: true, message: 'Your password has been updated. Please sign in.' })
   } catch (error) {
     return serverError('auth/reset-password', error)

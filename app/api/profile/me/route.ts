@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { MongoUser, MongoProfile } from '@/lib/mongodb-models'
 import { generateProfileCode } from '@/lib/accounts'
 import { authenticate, fail, readJson, serverError } from '@/lib/security/guard'
-import { normalizeLevel } from '@/lib/security/privacy'
+import { normalizeAvatarUrl, normalizeLevel } from '@/lib/security/privacy'
 import { isSafeImageUrl } from '@/lib/security/images'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +23,20 @@ function labelToLevel(label: string): 'MEMBERS' | 'CONNECTIONS' | 'PRIVATE' | nu
 }
 
 const s = (max = 300) => z.string().trim().max(max)
+const optEnum = <T extends readonly [string, ...string[]]>(vals: T) =>
+  z.union([z.enum(vals), z.literal(''), z.null()]).optional()
+
+const valuesAlignmentSchema = z
+  .object({
+    relocation: optEnum(['Open to relocating', 'Prefer current city', 'Open to abroad', 'Flexible / discuss']),
+    livingArrangement: optEnum(['Nuclear setup', 'With parents', 'Near parents', 'Flexible / discuss']),
+    careerPriority: optEnum(['Both careers equal', 'Flexible / adaptable', 'Location-anchored', 'Prefer to discuss']),
+    financialApproach: optEnum(['Shared joint planning', 'Independent + shared pool', 'Traditional', 'Prefer to discuss']),
+    eldercare: optEnum(['Active shared responsibility', 'Supportive from afar', 'Flexible / discuss']),
+    familyPlanning: optEnum(['Open to children', 'Prefer no children', 'Undecided / discuss', 'Prefer not to say']),
+  })
+  .partial()
+
 // Unknown keys (userId, role, visibility, verified, profileCode, ...) are stripped: they can never be written.
 const formSchema = z
   .object({
@@ -31,10 +45,15 @@ const formSchema = z
     highestQualification: s(80), degree: s(120), college: s(160), occupation: s(120), workingSector: s(60),
     employer: s(160), annualIncome: s(80), workLocation: s(120), professionalDescription: s(2000),
     fatherOccupation: s(120), motherOccupation: s(120), siblings: s(120), familyType: s(60), familyValues: s(300),
-    familyVillage: s(120), familyDescription: s(2000), familyVisibility: s(40),
+    familyVillage: s(120), familyDescription: s(2000), familyVisibility: s(40), familyCustoms: s(300),
     community: s(80), subCommunity: s(80), gotra: s(80), mool: s(80), ancestralVillage: s(120), kul: s(80),
     pravara: s(80), kuldevi: s(80), panjiAvailability: z.enum(['known', 'not-known', 'not-applicable', 'private']),
     maternalLineage: s(1000), culturalVisibility: s(40),
+    maithiliFluency: optEnum(['Native / Fluent', 'Conversational', 'Understanding', 'Learning', 'Prefer not to disclose']),
+    ancestralRegion: s(80),
+    culturalInterests: z.array(s(40)).max(8),
+    valuesAlignment: valuesAlignmentSchema,
+    valuesVisibility: s(40),
     ageRange: s(60), heightRange: s(60), educationPreference: s(120), professionPreference: s(120),
     locationPreference: s(120), communityPreference: s(120), lifestylePreference: s(120),
     employmentPreference: s(120), familyPreference: s(120), gotraPreference: s(120), moolPreference: s(120),
@@ -118,20 +137,26 @@ export async function GET(request: Request) {
         siblings: profile.siblings || 'None specified',
         familyType: profile.familyType || 'Nuclear',
         familyValues: profile.familyValues || 'Progressive with strong roots',
-        familyVillage: profile.familyVillage || profile.nativeVillage || 'Madhubani',
+        familyVillage: profile.familyVillage || profile.nativeVillage || '',
         familyDescription: profile.familySummary || '',
+        familyCustoms: profile.familyCustoms || '',
         familyVisibility: levelLabel(profile.familyVisibility ?? 'MEMBERS'),
         community: profile.community || 'Maithil community',
         subCommunity: profile.subCommunity || '',
-        gotra: profile.gotra || 'Kashyapa',
-        mool: profile.mool || 'Sakri',
-        ancestralVillage: profile.ancestralVillage || profile.nativeDistrict || 'Madhubani',
+        gotra: profile.gotra || '',
+        mool: profile.mool || '',
+        ancestralVillage: profile.ancestralVillage || '',
         kul: profile.kul || 'Not known',
         pravara: profile.pravara || 'Not applicable',
         kuldevi: profile.kuldevi || 'Prefer not to disclose',
         panjiAvailability: profile.panjiAvailability || 'not-known',
         maternalLineage: profile.maternalLineage || '',
+        maithiliFluency: profile.maithiliFluency || '',
+        ancestralRegion: profile.ancestralRegion || '',
+        culturalInterests: Array.isArray(profile.culturalInterests) ? profile.culturalInterests : [],
         culturalVisibility: levelLabel(profile.culturalVisibility ?? 'MEMBERS'),
+        valuesAlignment: profile.valuesAlignment || {},
+        valuesVisibility: levelLabel(profile.valuesVisibility ?? 'PRIVATE'),
         ageRange: profile.partnerPreferences?.ageRange || '24–32 years',
         heightRange: profile.partnerPreferences?.heightRange || '5 ft 2 in – 6 ft 0 in',
         educationPreference: profile.partnerPreferences?.education || 'Graduate or above',
@@ -144,7 +169,9 @@ export async function GET(request: Request) {
         familyPreference: profile.partnerPreferences?.familyPreference || 'Respectful family',
         gotraPreference: profile.partnerPreferences?.gotraPreference || '',
         moolPreference: profile.partnerPreferences?.moolPreference || '',
-        photos: profile.photos || [],
+        photos: Array.isArray(profile.photos)
+          ? profile.photos.map((ph: any) => ({ ...ph, url: normalizeAvatarUrl(ph?.url) }))
+          : [],
         profileCompletion: profile.profileCompletion || 85,
         verified: profile.verified,
         verificationLabel: profile.verificationLabel || 'Email not verified',
@@ -190,10 +217,17 @@ export async function POST(request: Request) {
     put('introduction', form.professionalDescription)
     put('fatherOccupation', form.fatherOccupation); put('motherOccupation', form.motherOccupation); put('siblings', form.siblings)
     put('familyType', form.familyType); put('familyValues', form.familyValues); put('familyVillage', form.familyVillage)
-    put('familySummary', form.familyDescription)
+    put('familySummary', form.familyDescription); put('familyCustoms', form.familyCustoms)
     put('community', form.community); put('subCommunity', form.subCommunity); put('gotra', form.gotra); put('mool', form.mool)
     put('ancestralVillage', form.ancestralVillage); put('kul', form.kul); put('pravara', form.pravara); put('kuldevi', form.kuldevi)
     put('panjiAvailability', form.panjiAvailability); put('maternalLineage', form.maternalLineage)
+    put('ancestralRegion', form.ancestralRegion)
+    if (form.maithiliFluency !== undefined) {
+      set.maithiliFluency = form.maithiliFluency || undefined
+    }
+    if (form.culturalInterests !== undefined) {
+      set.culturalInterests = Array.from(new Set(form.culturalInterests.filter(Boolean)))
+    }
     put('relocationPreference', form.relocationPreference)
 
     // Privacy levels: only applied when the user actually changed them in the form (so a stale
@@ -205,6 +239,19 @@ export async function POST(request: Request) {
     if (form.culturalVisibility && form.culturalVisibility !== levelLabel(existing.culturalVisibility ?? 'MEMBERS')) {
       const lvl = labelToLevel(form.culturalVisibility)
       if (lvl) set.culturalVisibility = lvl
+    }
+    if (form.valuesVisibility && form.valuesVisibility !== levelLabel(existing.valuesVisibility ?? 'PRIVATE')) {
+      const lvl = labelToLevel(form.valuesVisibility)
+      if (lvl) set.valuesVisibility = lvl
+    }
+
+    if (form.valuesAlignment) {
+      const merged: Record<string, string> = { ...(existing.valuesAlignment || {}) }
+      for (const [k, v] of Object.entries(form.valuesAlignment)) {
+        if (v === '' || v === null) delete merged[k]
+        else if (v !== undefined) merged[k] = v
+      }
+      set.valuesAlignment = merged
     }
 
     set.partnerPreferences = {
@@ -239,7 +286,7 @@ export async function POST(request: Request) {
     if (set.displayName && set.displayName !== user.name) await MongoUser.updateOne({ _id: user._id }, { name: set.displayName })
 
     const updated: any = await MongoProfile.findOneAndUpdate({ userId: user._id }, { $set: set }, { returnDocument: 'after', runValidators: true }).lean()
-    const primary = updated?.photos?.find((p: any) => p.isPrimary)?.url || updated?.photos?.[0]?.url || '/images/placeholder-user.jpg'
+    const primary = normalizeAvatarUrl(updated?.photos?.find((p: any) => p.isPrimary)?.url || updated?.photos?.[0]?.url)
 
     return NextResponse.json({
       ok: true,

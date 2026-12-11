@@ -4,9 +4,26 @@ import { OAuth2Client } from 'google-auth-library'
 import { call, cookieFrom, signup, STRONG_PASSWORD } from './helpers'
 
 const sentLinks: { to: string; url: string }[] = []
+const sentVerifyLinks: { to: string; url: string }[] = []
+const sentWelcome: string[] = []
+const sentPasswordChanged: string[] = []
+
 vi.mock('@/lib/mailer', () => ({
   sendPasswordResetEmail: async (to: string, url: string) => {
     sentLinks.push({ to, url })
+    return { ok: true }
+  },
+  sendVerificationEmail: async (to: string, url: string) => {
+    sentVerifyLinks.push({ to, url })
+    return { ok: true }
+  },
+  sendWelcomeEmail: async (to: string) => {
+    sentWelcome.push(to)
+    return { ok: true }
+  },
+  sendPasswordChangedEmail: async (to: string) => {
+    sentPasswordChanged.push(to)
+    return { ok: true }
   },
 }))
 
@@ -310,5 +327,35 @@ describe('Account recovery', () => {
     await forgot('old@example.com')
     expect((await reset(tokenOf(), 'Recovered-Passphrase-55')).status).toBe(200)
     expect((await login({ email: 'old@example.com', password: 'Recovered-Passphrase-55' })).status).toBe(200)
+  })
+
+  it('sends password-changed notification after reset and verifies email with single-use token', async () => {
+    sentWelcome.length = 0
+    sentVerifyLinks.length = 0
+    sentPasswordChanged.length = 0
+
+    const u = await signup()
+    expect(sentWelcome).toContain(u.email)
+    expect(sentVerifyLinks.length).toBe(1)
+
+    const verifyToken = new URL(sentVerifyLinks[0].url).searchParams.get('token')!
+    const { POST: verifyPost } = await import('@/app/api/auth/verify-email/route')
+
+    const bad = await call(verifyPost, 'POST', '/api/auth/verify-email', { body: { token: 'invalid-token-value-1234567890' } })
+    expect(bad.status).toBe(400)
+
+    const ok = await call(verifyPost, 'POST', '/api/auth/verify-email', { body: { token: verifyToken } })
+    expect(ok.status).toBe(200)
+
+    const replay = await call(verifyPost, 'POST', '/api/auth/verify-email', { body: { token: verifyToken } })
+    expect(replay.status).toBe(400)
+
+    const meRes = await me(u.cookie)
+    expect(meRes.json.user.isVerified).toBe(true)
+
+    sentLinks.length = 0
+    await forgot(u.email)
+    await reset(tokenOf(), 'Brand-New-Passphrase-99')
+    expect(sentPasswordChanged).toContain(u.email)
   })
 })

@@ -1,38 +1,47 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { checkRateLimit, fail, getClientIp, isSameOriginRequest, readJson, serverError } from '@/lib/security/guard'
 
 export const dynamic = 'force-dynamic'
 
+const s = z.string().trim().min(1).max(100)
+const sOpt = z.string().trim().max(100).optional()
+
 const siddhantaRequestSchema = z.object({
-  brideName: z.string().min(1),
-  brideGotra: z.string().min(1),
-  brideMool: z.string().min(1),
-  bridePaternalVillage: z.string().optional(),
-  brideMaternalMool: z.string().optional(),
-  groomName: z.string().min(1),
-  groomGotra: z.string().min(1),
-  groomMool: z.string().min(1),
-  groomPaternalVillage: z.string().optional(),
-  groomMaternalMool: z.string().optional(),
+  brideName: s,
+  brideGotra: s,
+  brideMool: s,
+  bridePaternalVillage: sOpt,
+  brideMaternalMool: sOpt,
+  groomName: s,
+  groomGotra: s,
+  groomMool: s,
+  groomPaternalVillage: sOpt,
+  groomMaternalMool: sOpt,
 })
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) return fail(403, 'Cross-site request blocked.')
   try {
-    const body = await request.json()
+    const ip = getClientIp(request)
+    const blocked = await checkRateLimit(`panji:${ip}`, 30, 60 * 60_000)
+    if (blocked) return blocked
+
+    const body = await readJson(request)
     const parsed = siddhantaRequestSchema.safeParse(body)
     if (!parsed.success) {
-      return NextResponse.json({ ok: false, error: 'Incomplete lineage data' }, { status: 400 })
+      return fail(400, 'Incomplete or invalid lineage data.')
     }
 
     const d = parsed.data
 
     // Check Sagotra compatibility
-    const isSagotra = d.brideGotra.toLowerCase().trim() === d.groomGotra.toLowerCase().trim()
-    const isSameMool = d.brideMool.toLowerCase().trim() === d.groomMool.toLowerCase().trim()
+    const isSagotra = d.brideGotra.toLowerCase() === d.groomGotra.toLowerCase()
+    const isSameMool = d.brideMool.toLowerCase() === d.groomMool.toLowerCase()
     const isSameMaternalMool = Boolean(
       d.brideMaternalMool &&
       d.groomMaternalMool &&
-      d.brideMaternalMool.toLowerCase().trim() === d.groomMaternalMool.toLowerCase().trim()
+      d.brideMaternalMool.toLowerCase() === d.groomMaternalMool.toLowerCase()
     )
 
     let status: 'APPROVED' | 'REQUIRES_PANJIKAR_REVIEW' | 'INELIGIBLE_SAGOTRA' = 'APPROVED'
@@ -71,7 +80,7 @@ export async function POST(request: Request) {
         shloka: 'अविप्लुतब्रह्मचर्यो लक्षण्यां स्त्रियमुद्वहेत् । अनन्यपूर्विकां कान्तामसपिण्डां च मातुरसगोत्रां च पितुः ॥',
       },
     })
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err.message }, { status: 500 })
+  } catch (err) {
+    return serverError('panji/siddhanta', err)
   }
 }

@@ -15,11 +15,19 @@ export default function AdminPage() {
   const router = useRouter()
   const { user, login, logout, mounted } = useAuth()
   const [loading, setLoading] = useState(true)
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersError, setMembersError] = useState('')
+  const [memberPage, setMemberPage] = useState(1)
   const [data, setData] = useState<any>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'VERIFIED' | 'UNVERIFIED' | 'ACTIVE' | 'BLOCKED'>('ALL')
-  const [activeTab, setActiveTab] = useState<'members' | 'vip' | 'database'>('members')
+  const [activeTab, setActiveTab] = useState<'members' | 'vip' | 'contacts' | 'database'>('members')
   const [actionNotice, setActionNotice] = useState('')
+  const [inquiries, setInquiries] = useState<any[]>([])
+  const [inquirySearch, setInquirySearch] = useState('')
+  const [inquiryCategory, setInquiryCategory] = useState('ALL')
+  const [inquiryStatus, setInquiryStatus] = useState('ALL')
+  const [selectedInquiry, setSelectedInquiry] = useState<any>(null)
 
   // Admin login states
   const [adminEmail, setAdminEmail] = useState('')
@@ -55,24 +63,70 @@ export default function AdminPage() {
     }
   }
 
-  const loadData = async () => {
-    setLoading(true)
+  const loadData = async (targetPage = memberPage) => {
+    if (!data) setLoading(true)
+    setMembersLoading(true)
+    setMembersError('')
     try {
-      const res = await fetch('/api/admin/stats')
+      const res = await fetch(`/api/admin/stats?page=${targetPage}&limit=50`, { cache: 'no-store' })
       if (res.ok) {
         const json = await res.json()
         setData(json)
+        setMemberPage(json?.pagination?.page || targetPage)
+      } else if (res.status !== 401 && res.status !== 403) {
+        setMembersError('Unable to load member directory page. Please try again.')
       }
-    } catch (e) {
-      console.error('Admin data load error:', e)
+    } catch {
+      setMembersError('Network error while loading member directory.')
     } finally {
       setLoading(false)
+      setMembersLoading(false)
+    }
+  }
+
+  const loadInquiries = async () => {
+    try {
+      const qs = new URLSearchParams()
+      if (inquirySearch.trim()) qs.set('q', inquirySearch.trim())
+      if (inquiryCategory !== 'ALL') qs.set('category', inquiryCategory)
+      if (inquiryStatus !== 'ALL') qs.set('status', inquiryStatus)
+      const res = await fetch(`/api/admin/contacts?${qs.toString()}`)
+      if (res.ok) {
+        const json = await res.json()
+        if (json.ok) setInquiries(json.inquiries || [])
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleUpdateInquiryStatus = async (id: string, status: string) => {
+    try {
+      const res = await fetch('/api/admin/contacts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      })
+      const json = await res.json()
+      if (json.ok) {
+        setActionNotice(`Inquiry status updated to ${status}`)
+        setTimeout(() => setActionNotice(''), 3000)
+        if (selectedInquiry?.id === id) setSelectedInquiry({ ...selectedInquiry, status })
+        loadInquiries()
+      }
+    } catch {
+      // ignore
     }
   }
 
   useEffect(() => {
     loadData()
+    loadInquiries()
   }, [])
+
+  useEffect(() => {
+    loadInquiries()
+  }, [inquiryCategory, inquiryStatus])
 
   const handleToggleVerify = async (profileId: string) => {
     try {
@@ -331,7 +385,7 @@ export default function AdminPage() {
 
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData()}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -512,6 +566,27 @@ export default function AdminPage() {
           >
             <Crown size={16} />
             <span>VIP Concierge Leads ({data?.vipConsultations?.length || 0})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setActiveTab('contacts'); loadInquiries() }}
+            style={{
+              padding: '10px 18px',
+              border: 'none',
+              background: 'transparent',
+              fontSize: '14px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              color: activeTab === 'contacts' ? '#0B241D' : '#64748B',
+              borderBottom: activeTab === 'contacts' ? '3px solid #0B241D' : '3px solid transparent',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <PhoneCall size={16} />
+            <span>Contact Inquiries ({inquiries.length})</span>
           </button>
 
           <button
@@ -712,6 +787,55 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+
+            {membersError && (
+              <div role="alert" style={{ padding: '12px 16px', background: '#FEF2F2', color: '#991B1B', fontSize: '13px', borderTop: '1px solid #FECACA' }}>
+                {membersError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderTop: '1px solid #E2E8F0', background: '#F8FAFC', flexWrap: 'wrap', gap: '12px' }}>
+              <span style={{ fontSize: '13px', color: '#475569' }}>
+                Page <strong>{data?.pagination?.page || memberPage}</strong> of <strong>{data?.pagination?.totalPages || 1}</strong> &middot; Total members: <strong>{data?.pagination?.totalMembers ?? members.length}</strong>
+                {membersLoading ? ' (Loading…)' : ''}
+              </span>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={membersLoading || (data?.pagination?.page || memberPage) <= 1}
+                  onClick={() => loadData(Math.max(1, (data?.pagination?.page || memberPage) - 1))}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    background: '#fff',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: membersLoading || (data?.pagination?.page || memberPage) <= 1 ? 'not-allowed' : 'pointer',
+                    opacity: membersLoading || (data?.pagination?.page || memberPage) <= 1 ? 0.5 : 1,
+                  }}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={membersLoading || (data?.pagination?.page || memberPage) >= (data?.pagination?.totalPages || 1)}
+                  onClick={() => loadData((data?.pagination?.page || memberPage) + 1)}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    background: '#fff',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: membersLoading || (data?.pagination?.page || memberPage) >= (data?.pagination?.totalPages || 1) ? 'not-allowed' : 'pointer',
+                    opacity: membersLoading || (data?.pagination?.page || memberPage) >= (data?.pagination?.totalPages || 1) ? 0.5 : 1,
+                  }}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -791,7 +915,108 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* TAB 3: ATLAS DATABASE DIAGNOSTICS */}
+        {/* TAB 3: CONTACT INQUIRIES */}
+        {activeTab === 'contacts' && (
+          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '20px', marginBottom: '24px' }}>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '16px', alignItems: 'center' }}>
+              <input
+                type="text"
+                value={inquirySearch}
+                onChange={(e) => setInquirySearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && loadInquiries()}
+                placeholder="Search name, email, or subject..."
+                style={{ flex: '1 1 220px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+              />
+              <select value={inquiryCategory} onChange={(e) => setInquiryCategory(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}>
+                <option value="ALL">All Categories</option>
+                <option value="GENERAL">General</option>
+                <option value="SUPPORT">Support</option>
+                <option value="PRIVACY_GRIEVANCE">Privacy &amp; Grievance</option>
+                <option value="TRUST_SAFETY">Trust &amp; Safety</option>
+                <option value="PARTNERSHIP">Partnership</option>
+              </select>
+              <select value={inquiryStatus} onChange={(e) => setInquiryStatus(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}>
+                <option value="ALL">All Statuses</option>
+                <option value="NEW">NEW</option>
+                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                <option value="RESOLVED">RESOLVED</option>
+                <option value="CLOSED">CLOSED</option>
+              </select>
+              <button type="button" onClick={loadInquiries} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#0B241D', color: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                Search
+              </button>
+            </div>
+
+            {selectedInquiry && (
+              <div style={{ marginBottom: '16px', padding: '16px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #CBD5E1' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <strong>{selectedInquiry.referenceId} · {selectedInquiry.subject}</strong>
+                  <button type="button" onClick={() => setSelectedInquiry(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}>Close</button>
+                </div>
+                <div style={{ fontSize: '12px', color: '#475569', marginBottom: '8px' }}>
+                  From: {selectedInquiry.name} ({selectedInquiry.email}) · Category: {selectedInquiry.category}
+                </div>
+                <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#0F172A', whiteSpace: 'pre-wrap' }}>{selectedInquiry.message}</p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {['NEW', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => handleUpdateInquiryStatus(selectedInquiry.id, st)}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: '6px',
+                        border: '1px solid #CBD5E1',
+                        background: selectedInquiry.status === st ? '#0B241D' : '#fff',
+                        color: selectedInquiry.status === st ? '#fff' : '#0F172A',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Mark {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {inquiries.length === 0 ? (
+              <p style={{ textAlign: 'center', color: '#64748B', fontSize: '13px', padding: '24px 0' }}>No contact inquiries found.</p>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: '11px', textTransform: 'uppercase' }}>
+                    <th style={{ padding: '10px' }}>Ref</th>
+                    <th style={{ padding: '10px' }}>Sender</th>
+                    <th style={{ padding: '10px' }}>Category</th>
+                    <th style={{ padding: '10px' }}>Subject</th>
+                    <th style={{ padding: '10px' }}>Status</th>
+                    <th style={{ padding: '10px' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inquiries.map((inq) => (
+                    <tr key={inq.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '10px', fontFamily: 'monospace', fontWeight: 700 }}>{inq.referenceId}</td>
+                      <td style={{ padding: '10px' }}>{inq.name}<div style={{ fontSize: '11px', color: '#64748B' }}>{inq.email}</div></td>
+                      <td style={{ padding: '10px' }}>{inq.category}</td>
+                      <td style={{ padding: '10px' }}>{inq.subject}</td>
+                      <td style={{ padding: '10px', fontWeight: 700 }}>{inq.status}</td>
+                      <td style={{ padding: '10px' }}>
+                        <button type="button" onClick={() => setSelectedInquiry(inq)} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#fff', fontSize: '12px', cursor: 'pointer' }}>
+                          Open
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: ATLAS DATABASE DIAGNOSTICS */}
         {activeTab === 'database' && (
           <div style={{ background: '#ffffff', borderRadius: '12px', padding: '28px', border: '1px solid #E2E8F0' }}>
             <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 12px', color: '#0F172A' }}>
